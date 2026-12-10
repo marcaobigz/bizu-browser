@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:" />
+  <title>Bizu</title>
+  <link rel="stylesheet" href="ui.css" />
+</head>
+<body>
+  <div id="tabstrip">
+    <div id="tabs" role="tablist"></div>
+    <button id="new-tab" title="Nova aba (Ctrl+T)" aria-label="Nova aba">+</button>
+    <div id="memory-total" title="Memória usada pelo navegador inteiro">— MB</div>
+  </div>
+  <div id="toolbar">
+    <button id="back" title="Voltar (Alt+←)" aria-label="Voltar">←</button>
+    <button id="forward" title="Avançar (Alt+→)" aria-label="Avançar">→</button>
+    <button id="reload" title="Recarregar (Ctrl+R)" aria-label="Recarregar">⟳</button>
+    <form id="address-form">
+      <input id="address" type="text" spellcheck="false" autocomplete="off" placeholder="Pesquise ou digite um endereço" aria-label="Barra de endereço" />
+    </form>
+    <button id="shield" title="Escudo" aria-label="Escudo">🛡 <span id="shield-count">0</span></button>
+  </div>
+  <script src="ui.js"></script>
+</body>
+</html>

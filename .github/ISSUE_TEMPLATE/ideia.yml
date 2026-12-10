@@ -1,0 +1,21 @@
+name: 💡 Ideia ou recurso novo
+description: Sugira algo para o Bizu
+labels: ["ideia"]
+body:
+  - type: textarea
+    id: problema
+    attributes:
+      label: Qual problema isso resolve?
+      placeholder: Eu sempre fico com 30 abas abertas e o PC trava...
+    validations:
+      required: true
+  - type: textarea
+    id: solucao
+    attributes:
+      label: Como você imagina a solução?
+  - type: checkboxes
+    id: ajuda
+    attributes:
+      label: Quer ajudar a fazer?
+      options:
+        - label: Sim, quero tentar implementar isso

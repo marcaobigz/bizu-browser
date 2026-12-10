@@ -1,0 +1,65 @@
+{
+  "name": "bizu-browser",
+  "version": "0.0.1",
+  "description": "Navegador leve e sem anúncios que mostra quanta memória cada aba usa.",
+  "main": "dist/src/main/main.js",
+  "scripts": {
+    "build": "tsc -p . && node scripts/copy-assets.mjs",
+    "start": "npm run build && electron .",
+    "test": "npm run build && node --test \"dist/test/**/*.test.js\"",
+    "typecheck": "tsc -p . --noEmit",
+    "dist": "npm run build && electron-builder",
+    "dist:win": "npm run build && electron-builder --win",
+    "dist:linux": "npm run build && electron-builder --linux"
+  },
+  "keywords": [
+    "browser",
+    "navegador",
+    "electron",
+    "adblock",
+    "privacy",
+    "low-memory"
+  ],
+  "author": "BigZ Studio (https://github.com/marcaobigz)",
+  "license": "MPL-2.0",
+  "dependencies": {
+    "@ghostery/adblocker-electron": "^2.20.3"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
+    "typescript": "^5.9.3"
+  },
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/marcaobigz/bizu-browser.git"
+  },
+  "homepage": "https://github.com/marcaobigz/bizu-browser#readme",
+  "engines": {
+    "node": ">=22"
+  },
+  "build": {
+    "appId": "io.github.marcaobigz.bizu",
+    "productName": "Bizu",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/src/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        "nsis"
+      ]
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Network"
+    }
+  }
+}

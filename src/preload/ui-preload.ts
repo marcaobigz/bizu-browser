@@ -1,0 +1,20 @@
+import { contextBridge, ipcRenderer } from 'electron';
+
+/**
+ * Ponte segura entre a interface (HTML) e o processo principal.
+ * A interface só enxerga estas funções, nunca o ipcRenderer inteiro.
+ * Este preload é carregado SOMENTE na interface, nunca nos sites.
+ */
+contextBridge.exposeInMainWorld('bizu', {
+  newTab: () => ipcRenderer.send('tab:new'),
+  closeTab: (id: number) => ipcRenderer.send('tab:close', id),
+  activateTab: (id: number) => ipcRenderer.send('tab:activate', id),
+  go: (text: string) => ipcRenderer.send('nav:go', text),
+  back: () => ipcRenderer.send('nav:back'),
+  forward: () => ipcRenderer.send('nav:forward'),
+  reload: () => ipcRenderer.send('nav:reload'),
+  toggleShield: () => ipcRenderer.send('shield:toggle'),
+  onTabs: (callback: (tabs: unknown) => void) => ipcRenderer.on('tabs:update', (_e, tabs) => callback(tabs)),
+  onStats: (callback: (stats: unknown) => void) => ipcRenderer.on('stats:update', (_e, stats) => callback(stats)),
+  onFocusAddress: (callback: () => void) => ipcRenderer.on('ui:focus-address', () => callback()),
+});

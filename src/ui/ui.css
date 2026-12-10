@@ -1,0 +1,95 @@
+:root {
+  --bg: #1e1f22;
+  --bg-tab: #2b2d31;
+  --bg-tab-active: #3a3c42;
+  --bg-input: #111214;
+  --text: #e8e8e8;
+  --muted: #9a9ca3;
+  --accent: #c98a4b; /* cor de destaque do Bizu */
+  --ok: #57b36a;
+  --warn: #d9a441;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font: 13px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  user-select: none;
+  overflow: hidden;
+}
+
+button {
+  background: transparent;
+  color: var(--text);
+  border: 0;
+  border-radius: 6px;
+  height: 28px;
+  min-width: 28px;
+  padding: 0 8px;
+  cursor: pointer;
+  font: inherit;
+}
+button:hover:not(:disabled) { background: var(--bg-tab-active); }
+button:disabled { color: var(--muted); cursor: default; }
+
+#tabstrip {
+  height: 40px;
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  padding: 0 8px;
+}
+#tabs { display: flex; gap: 4px; min-width: 0; flex: 0 1 auto; overflow: hidden; }
+
+.tab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 210px;
+  min-width: 90px;
+  height: 34px;
+  padding: 0 6px 0 12px;
+  background: var(--bg-tab);
+  border-radius: 8px 8px 0 0;
+  cursor: default;
+}
+.tab.active { background: var(--bg-tab-active); }
+.tab .title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tab .mem { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.tab .mem.high { color: var(--warn); }
+.tab .close { height: 20px; min-width: 20px; padding: 0; font-size: 14px; }
+.tab.loading .title { color: var(--muted); }
+
+#new-tab { margin-bottom: 3px; font-size: 18px; }
+#memory-total { margin-left: auto; margin-bottom: 9px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+#toolbar {
+  height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 8px;
+  background: var(--bg-tab-active);
+}
+#address-form { flex: 1; }
+#address {
+  width: 100%;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: 15px;
+  background: var(--bg-input);
+  color: var(--text);
+  font: inherit;
+  outline: none;
+  user-select: text;
+}
+#address:focus { border-color: var(--accent); }
+
+#shield { color: var(--ok); font-variant-numeric: tabular-nums; }
+#shield.paused { color: var(--muted); text-decoration: line-through; }
+#shield.loading { color: var(--muted); }

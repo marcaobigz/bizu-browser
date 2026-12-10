@@ -1,0 +1,32 @@
+name: 🌐 Site quebrado ou anúncio que passou
+description: Um site não funciona no Bizu, ou o escudo deixou passar um anúncio
+labels: ["site-quebrado"]
+body:
+  - type: input
+    id: url
+    attributes:
+      label: Endereço do site
+      placeholder: https://exemplo.com.br/pagina
+    validations:
+      required: true
+  - type: dropdown
+    id: tipo
+    attributes:
+      label: Qual o problema?
+      options:
+        - O site não carrega ou fica quebrado
+        - Um anúncio não foi bloqueado
+        - O site reclama do bloqueador de anúncios
+        - Outro
+    validations:
+      required: true
+  - type: dropdown
+    id: escudo
+    attributes:
+      label: Desligando o escudo neste site (clique no 🛡), o problema some?
+      options: [Sim, Não, Não testei]
+  - type: textarea
+    id: detalhes
+    attributes:
+      label: Detalhes
+      description: O que você viu? Um print ajuda muito.

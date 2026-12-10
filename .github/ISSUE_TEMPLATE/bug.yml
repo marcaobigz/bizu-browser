@@ -1,0 +1,40 @@
+name: 🐛 Bug
+description: Algo não funciona como deveria
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: Obrigado por reportar! Quanto mais detalhes, mais rápido conseguimos corrigir.
+  - type: textarea
+    id: o-que-aconteceu
+    attributes:
+      label: O que aconteceu?
+      description: Descreva o problema. Se puder, cole um print.
+    validations:
+      required: true
+  - type: textarea
+    id: passos
+    attributes:
+      label: Como reproduzir
+      placeholder: |
+        1. Abra uma nova aba
+        2. Digite ...
+        3. Veja o erro
+    validations:
+      required: true
+  - type: textarea
+    id: esperado
+    attributes:
+      label: O que você esperava?
+  - type: input
+    id: versao
+    attributes:
+      label: Versão do Bizu
+      placeholder: "0.0.1 ou o commit"
+  - type: dropdown
+    id: sistema
+    attributes:
+      label: Sistema operacional
+      options: [Windows 11, Windows 10, Linux, Outro]
+    validations:
+      required: true
