@@ -49,8 +49,7 @@ function record(name, status, details) {
 
 // --- Funções de apoio ----------------------------------------------------
 
-async function launch() {
-  const userData = mkdtempSync(path.join(os.tmpdir(), 'bizu-e2e-'));
+async function launch(userData = mkdtempSync(path.join(os.tmpdir(), 'bizu-e2e-'))) {
   const app = await electron.launch({
     executablePath: require('electron'),
     args: [ROOT, `--user-data-dir=${userData}`],
@@ -89,8 +88,39 @@ async function launch() {
       for (const e of list.getEntries()) window.__bizuLongTasks.push(Math.round(e.duration));
     }).observe({ type: 'longtask', buffered: true });
   });
-  return { app, ui };
+  // Menus nativos (botão direito) não aparecem no teste: guardamos o menu
+  // que seria aberto para clicar nos itens dele pelo nome.
+  await app.evaluate(({ Menu }) => { Menu.prototype.popup = function () { globalThis.__lastMenu = this; }; });
+  return { app, ui, userData };
 }
+
+/** Clica num item do último menu de botão direito, seguindo os nomes (submenus). */
+const clickMenu = (app, ...labels) => app.evaluate((_, labels) => {
+  let menu = globalThis.__lastMenu;
+  let item;
+  for (const label of labels) {
+    item = menu?.items.find((i) => i.label === label);
+    if (!item) return false;
+    menu = item.submenu;
+  }
+  item.click();
+  return true;
+}, labels);
+
+/** Clica num item do menu principal (o mesmo que o atalho de teclado chama). */
+const shortcut = (app, label) => app.evaluate(({ Menu }, label) => {
+  const item = Menu.getApplicationMenu().items[0].submenu.items.find((i) => i.label === label);
+  if (!item) return false;
+  item.click();
+  return true;
+}, label);
+
+/** Estado das abas como a interface recebeu. */
+const tabState = (ui) => ui.evaluate(() => ({
+  tabs: currentTabs.map((t) => ({ id: t.id, url: t.url, active: t.active, sleeping: t.sleeping, pinned: t.pinned, group: t.groupId, tr: t.translation, bookmarked: t.bookmarked, zoom: t.zoom })),
+  groups: currentGroups.map((g) => ({ id: g.id, name: g.name, color: g.color, collapsed: g.collapsed })),
+}));
+const activeTab = async (ui) => (await tabState(ui)).tabs.find((t) => t.active);
 
 /** Espera o escudo carregar as listas (até 60 s). */
 async function waitShield(ui) {
@@ -343,19 +373,210 @@ async function scamWarning(app, ui) {
   record('Aviso de golpe', ok ? 'ok' : 'falha', { apareceu: shown, dominio: domain, voltar: leftOk });
 }
 
+// --- Cenários da versão nova (PR 24) -------------------------------------------
+
+const TRANSLATE_PAGE = 'https://simple.wikipedia.org/wiki/Lion';
+
+/** Tradução offline: baixa o modelo inglês→português na primeira vez e traduz uma página. */
+async function translation(app, ui) {
+  const name = 'Tradução offline (inglês → português)';
+  await ui.click('#new-tab');
+  await sleep(500);
+  const load = await go(app, ui, TRANSLATE_PAGE);
+  await sleep(2000);
+  const before = await activeTab(ui);
+  const barShown = await ui.isVisible('#translatebar');
+  const started = Date.now();
+  if (barShown) await ui.click('#translate-go');
+  else await shortcut(app, 'Traduzir página');
+  let tr = null;
+  for (let i = 0; i < 240; i++) {
+    await sleep(1000);
+    tr = (await activeTab(ui)).tr;
+    if (tr.status === 'done' || tr.status === 'error') break;
+  }
+  const ms = Date.now() - started;
+  const sample = await inActiveTab(app, `(document.querySelector('#mw-content-text p:not(.mw-empty-elt)') || document.body).innerText.slice(0, 300)`).catch(() => null);
+  await screenshot(app, 'traducao');
+  await ui.click('#translate-original').catch(() => {});
+  await sleep(1000);
+  const original = await inActiveTab(app, `(document.querySelector('#mw-content-text p:not(.mw-empty-elt)') || document.body).innerText.slice(0, 120)`).catch(() => null);
+  const details = { ...load, idiomaDetectado: before.tr.lang, barraApareceu: barShown, tempoMs: ms, estado: tr, trecho: sample, original };
+  if (tr?.status === 'done' && /[ãçõé]|\b(é|são|não|uma|para)\b/i.test(sample ?? '')) record(name, 'ok', details);
+  else record(name, 'falha', details);
+}
+
+/** Login do Google: a página abre sem o aviso "este navegador pode não ser seguro"? */
+async function googleLogin(app, ui) {
+  const name = 'Página de login do Google';
+  await ui.click('#new-tab');
+  await sleep(500);
+  const load = await go(app, ui, 'https://accounts.google.com/signin');
+  await sleep(3000);
+  const info = await inActiveTab(app, `(() => {
+    const text = document.body ? document.body.innerText : '';
+    return {
+      url: location.href.slice(0, 80),
+      campoEmail: !!document.querySelector('input[type=email]'),
+      bloqueio: /not be secure|não seja seguro|pode não ser seguro|Couldn.t sign you in|Não foi possível fazer login|browser or app may not/i.test(text),
+      userAgent: navigator.userAgent,
+      marcas: navigator.userAgentData ? navigator.userAgentData.brands.map((b) => b.brand) : null,
+    };
+  })()`).catch((e) => ({ erro: String(e) }));
+  await screenshot(app, 'google-login');
+  const details = { ...load, ...info };
+  const electronVisible = /Electron|Bizu/.test(info?.userAgent ?? '') || (info?.marcas ?? []).some((b) => /Electron/.test(b));
+  if (info?.bloqueio || electronVisible) record(name, 'falha', details);
+  else if (!info?.campoEmail) record(name, 'aviso', { ...details, motivo: 'o campo de e-mail não apareceu' });
+  else record(name, 'ok', details);
+}
+
+/** Barra lateral: cada ícone abre só o seu painel. */
+async function sidebar(app, ui) {
+  const panels = ['tabs', 'bookmarks', 'history', 'downloads', 'memory', 'savings', 'shield', 'settings'];
+  const wrong = [];
+  for (const p of panels) {
+    await ui.click(`#rail button[data-panel="${p}"]`);
+    await sleep(500);
+    const visible = await ui.evaluate(() => [...document.querySelectorAll('#panel section[data-panel]')].filter((s) => s.offsetParent !== null).map((s) => s.dataset.panel));
+    if (visible.length !== 1 || visible[0] !== p) wrong.push({ p, visible });
+    if (p === 'settings' || p === 'tabs') await screenshot(app, `painel-${p}`);
+  }
+  await ui.click('#panel-close');
+  record('Barra lateral (um painel por ícone)', wrong.length ? 'falha' : 'ok', { errados: wrong });
+}
+
+/** Grupos de abas, fixar, atalhos, histórico, favoritos e downloads. */
+async function tabTools(app, ui) {
+  // Grupo: abre 2 abas e põe as duas num grupo pelo menu do botão direito.
+  await ui.evaluate(() => window.bizu.newTab('https://example.com/'));
+  await sleep(2500);
+  await ui.evaluate(() => window.bizu.newTab('https://www.iana.org/help/example-domains'));
+  await sleep(2500);
+  let st = await tabState(ui);
+  const [a, b] = st.tabs.slice(-2);
+  await ui.evaluate((id) => window.bizu.tabMenu(id), a.id);
+  await sleep(300);
+  const newGroup = await clickMenu(app, 'Adicionar a um grupo', 'Grupo novo');
+  await sleep(500);
+  await ui.keyboard.type('Faculdade');
+  await ui.keyboard.press('Enter');
+  await sleep(300);
+  await ui.evaluate((id) => window.bizu.tabMenu(id), b.id);
+  await sleep(300);
+  const existing = await clickMenu(app, 'Adicionar a um grupo', 'Faculdade');
+  await sleep(500);
+  st = await tabState(ui);
+  const group = st.groups.find((g) => g.name === 'Faculdade');
+  const inGroup = st.tabs.filter((t) => group && t.group === group.id).length;
+  await screenshot(app, 'grupo');
+  // Recolher o grupo põe as abas dele para dormir.
+  const other = st.tabs.find((t) => !t.group);
+  if (other) await ui.evaluate((id) => window.bizu.activateTab(id), other.id);
+  await sleep(500);
+  if (group) await ui.evaluate((g) => window.bizu.setGroup(g, { collapsed: true }), group.id);
+  await sleep(2500);
+  st = await tabState(ui);
+  const asleep = st.tabs.filter((t) => group && t.group === group.id && t.sleeping).length;
+  await screenshot(app, 'grupo-recolhido');
+  if (group) await ui.evaluate((g) => window.bizu.setGroup(g, { collapsed: false }), group.id);
+  await sleep(500);
+  record('Grupos de abas', newGroup && existing && inGroup === 2 && asleep === 2 ? 'ok' : 'falha', { grupo: group, abasNoGrupo: inGroup, dormindoAoRecolher: asleep });
+
+  // Fixar aba.
+  await ui.evaluate((id) => window.bizu.tabMenu(id), a.id);
+  await sleep(300);
+  await clickMenu(app, 'Fixar aba');
+  await sleep(500);
+  st = await tabState(ui);
+  const pinnedFirst = st.tabs[0]?.id === a.id && st.tabs[0]?.pinned;
+  record('Fixar aba', pinnedFirst ? 'ok' : 'falha', { primeira: st.tabs[0] });
+
+  // Atalhos (pelo menu: o teste não consegue apertar teclas no menu do Windows).
+  const results = {};
+  let before = await activeTab(ui);
+  await shortcut(app, 'Próxima aba'); await sleep(400);
+  results.proximaAba = (await activeTab(ui)).id !== before.id;
+  const count = (await tabState(ui)).tabs.length;
+  await shortcut(app, 'Nova aba'); await sleep(500);
+  results.novaAba = (await tabState(ui)).tabs.length === count + 1;
+  await shortcut(app, 'Fechar aba'); await sleep(500);
+  await ui.evaluate((id) => window.bizu.closeTab(id), b.id); await sleep(500);
+  await shortcut(app, 'Reabrir aba fechada'); await sleep(2000);
+  results.reabrir = (await tabState(ui)).tabs.some((t) => t.url.includes('iana.org'));
+  await ui.evaluate((id) => window.bizu.activateTab(id), a.id); await sleep(800);
+  await shortcut(app, 'Aumentar zoom'); await sleep(400);
+  results.zoom = (await activeTab(ui)).zoom === 110;
+  await shortcut(app, 'Zoom normal'); await sleep(300);
+  await shortcut(app, 'Localizar na página'); await sleep(400);
+  await ui.fill('#find-input', 'domain'); await sleep(1000);
+  results.localizar = (await ui.textContent('#find-count'))?.trim();
+  await ui.press('#find-input', 'Escape');
+  await shortcut(app, 'Favoritar esta página'); await sleep(600);
+  results.favoritar = (await activeTab(ui)).bookmarked === true;
+  const ok = results.proximaAba && results.novaAba && results.reabrir && results.zoom && /^[1-9]\d* de/.test(results.localizar ?? '') && results.favoritar;
+  record('Atalhos de teclado (pelo menu)', ok ? 'ok' : 'falha', results);
+
+  // Histórico e favoritos nos painéis.
+  await ui.click('#rail button[data-panel="history"]'); await sleep(800);
+  const historyItems = await ui.evaluate(() => document.querySelectorAll('#history-list li').length);
+  await screenshot(app, 'painel-historico');
+  await ui.click('#rail button[data-panel="bookmarks"]'); await sleep(600);
+  const bookmarkText = await ui.evaluate(() => document.querySelector('#panel section[data-panel="bookmarks"]').innerText);
+  await screenshot(app, 'painel-favoritos');
+  record('Histórico', historyItems >= 3 ? 'ok' : 'falha', { itens: historyItems });
+  record('Favoritos', /example/i.test(bookmarkText) ? 'ok' : 'falha', { texto: bookmarkText.slice(0, 200) });
+
+  // Download de um arquivo pequeno (a licença do projeto, ~16 KB).
+  await app.evaluate(({ webContents, BrowserWindow }) => {
+    const uiWc = BrowserWindow.getAllWindows()[0].webContents;
+    const wc = webContents.getAllWebContents().find((w) => w !== uiWc && w.getURL().startsWith('http'));
+    wc.downloadURL('https://raw.githubusercontent.com/marcaobigz/bizu-browser/main/LICENSE');
+  });
+  let downloads = [];
+  for (let i = 0; i < 30; i++) {
+    await sleep(1000);
+    downloads = await ui.evaluate(() => downloadItems.map((d) => ({ nome: d.fileName, estado: d.state, texto: d.text })));
+    if (downloads.some((d) => d.estado !== 'progressing')) break;
+  }
+  await screenshot(app, 'painel-downloads');
+  await ui.click('#panel-close').catch(() => {});
+  record('Download', downloads.some((d) => d.estado === 'completed') ? 'ok' : 'falha', { downloads });
+}
+
+/** Fecha e abre de novo: as abas e o grupo voltam (dormindo, só a ativa carrega). */
+async function restoreSession(appUi) {
+  const before = await tabState(appUi.ui);
+  await withTimeout(appUi.app.close(), 15_000, 'fechar');
+  const again = await launch(appUi.userData);
+  await sleep(3000);
+  const after = await tabState(again.ui);
+  await screenshot(again.app, 'sessao-restaurada');
+  const urls = (s) => s.tabs.map((t) => t.url).filter(Boolean).sort().join(' ');
+  const ok = urls(after) === urls(before) && after.groups.length === before.groups.length && after.tabs.filter((t) => t.pinned).length === before.tabs.filter((t) => t.pinned).length && after.tabs.filter((t) => !t.active).every((t) => t.sleeping);
+  record('Restaurar abas ao abrir', ok ? 'ok' : 'falha', { antes: urls(before), depois: urls(after), grupos: after.groups.length, fixadas: after.tabs.filter((t) => t.pinned).length });
+  return again;
+}
+
 // --- Execução ----------------------------------------------------------------
 
-const { app, ui } = await launch();
+let { app, ui, userData } = await launch();
 let crashed = null;
 try {
   const ready = await waitShield(ui);
   record('Escudo carregou as listas', ready ? 'ok' : 'falha', {});
-  for (const scenario of [scamWarning, youtube, newsSites, manyTabs, sleepingTabs]) {
+  for (const scenario of [scamWarning, sidebar, translation, googleLogin, tabTools, youtube, newsSites, manyTabs, sleepingTabs]) {
     try {
-      await withTimeout(scenario(app, ui), 180_000, scenario.name);
+      // A tradução baixa o modelo (~22 MB) na primeira vez: ganha mais tempo.
+      await withTimeout(scenario(app, ui), scenario === translation ? 300_000 : 180_000, scenario.name);
     } catch (error) {
       record(scenario.name, 'falha', { erro: String(error).slice(0, 500) });
     }
+  }
+  try {
+    ({ app, ui } = await restoreSession({ app, ui, userData }));
+  } catch (error) {
+    record('Restaurar abas ao abrir', 'falha', { erro: String(error).slice(0, 500) });
   }
 } catch (error) {
   crashed = error;
