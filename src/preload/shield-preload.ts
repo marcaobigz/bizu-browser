@@ -13,14 +13,30 @@ if (window === window.top && /^https?:/.test(location.href)) {
   // scriptlets ficam prontos antes do primeiro script do site.
   const scripts: unknown = ipcRenderer.sendSync('bizu-shield:scriptlets', location.href);
   if (Array.isArray(scripts)) {
-    for (const script of scripts) {
-      if (typeof script !== 'string') continue;
-      try {
-        // executeInMainWorld roda a função no "mundo" da página, na hora.
-        contextBridge.executeInMainWorld({ func: new Function(script) as () => void });
-      } catch {
-        // Um scriptlet com erro não pode impedir os outros nem a página.
-      }
+    const valid = scripts.filter((script): script is string => typeof script === 'string' && compiles(script));
+    // Todos os scriptlets rodam JUNTOS, numa função só, como no uBlock Origin.
+    // Assim eles dividem o objeto `scriptletGlobals`, onde o primeiro guarda as
+    // versões originais de JSON.parse, fetch etc. (safeSelf). Rodando cada um
+    // numa função separada, cada um tinha o seu, e os últimos guardavam
+    // versões já modificadas pelos primeiros: no YouTube, isso fazia o vídeo
+    // travar ao trocar de vídeo sem recarregar a página.
+    // Cada scriptlet fica no seu bloco try {}: um erro não derruba os outros,
+    // e nomes repetidos entre eles (como a classe JSONPath) não colidem.
+    const body = valid.map((script) => `try {\n${script}\n} catch (e) {}`).join('\n');
+    try {
+      contextBridge.executeInMainWorld({ func: new Function(body) as () => void });
+    } catch {
+      // Um erro aqui não pode quebrar a página.
     }
+  }
+}
+
+/** Confere se o texto é JavaScript válido (um scriptlet com erro de sintaxe derrubaria todos). */
+function compiles(script: string): boolean {
+  try {
+    new Function(script);
+    return true;
+  } catch {
+    return false;
   }
 }

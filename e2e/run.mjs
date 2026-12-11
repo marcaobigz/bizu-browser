@@ -301,8 +301,9 @@ async function sleepingTabs(app, ui) {
   if (buttons.length === 0) return record(name, 'falha', { motivo: 'nenhum botão 💤 no painel' });
   const n = Math.min(3, buttons.length);
   for (let i = 0; i < n; i++) {
-    const b = (await ui.$$('#panel-tabs button'))[0];
-    await b.click();
+    // O painel se redesenha a cada 2 s; o locator procura o botão de novo
+    // na hora do clique, em vez de segurar um elemento que pode ter sumido.
+    await ui.locator('#panel-tabs button').first().click({ timeout: 10_000 });
     await sleep(1500);
   }
   await sleep(4000);

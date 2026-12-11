@@ -1,4 +1,5 @@
-import { app, BrowserWindow, ipcMain, Menu, session, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, ipcMain, Menu, session, shell, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
+import { writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { TabManager, type TabState } from './tabs/tab-manager';
@@ -10,13 +11,18 @@ import { memoryByTab, totalMemoryMb } from './memory/memory';
 import { pickTabsToSleep } from './memory/sleep-policy';
 import { effectiveRules, isLowEndMachine, normalizeSettings } from './memory/settings';
 import { loadSettings, saveSettings } from './memory/settings-store';
+import { EventLog } from './diagnostics/event-log';
 
 // Liga a sandbox do Chromium para TODOS os processos de página.
 app.enableSandbox();
 
 let uiWindow: BrowserWindow | null = null;
 let tabs: TabManager | null = null;
-const shield = new Shield(() => scheduleStats());
+const diagnostics = new EventLog();
+const shield = new Shield(
+  () => scheduleStats(),
+  (kind, text) => diagnostics.add(kind, text),
+);
 
 /** Largura do painel de RAM, em pixels. Igual a --panel-width no ui.css. */
 const PANEL_WIDTH = 320;
@@ -124,6 +130,7 @@ function registerShortcuts(): void {
         { label: 'Voltar', accelerator: 'Alt+Left', click: () => tabs?.back() },
         { label: 'Avançar', accelerator: 'Alt+Right', click: () => tabs?.forward() },
         { type: 'separator' },
+        { label: 'Salvar diagnóstico', click: () => saveDiagnostics() },
         { label: 'Ferramentas de desenvolvedor', accelerator: 'CmdOrCtrl+Shift+I', role: 'toggleDevTools' },
         { role: 'quit', label: 'Sair' },
       ],
@@ -204,12 +211,59 @@ function sendSettings(): void {
   });
 }
 
+// --- Diagnóstico -----------------------------------------------------------
+
+/**
+ * Salva o diário de diagnóstico na pasta Downloads e mostra o arquivo.
+ * Ele tem os endereços visitados, então só sai do computador se a pessoa
+ * quiser mandar para alguém.
+ */
+function saveDiagnostics(): void {
+  const metrics = app.getAppMetrics();
+  const header = [
+    `Diagnóstico do Bizu ${app.getVersion()} — ${new Date().toISOString()}`,
+    `Sistema: ${os.type()} ${os.release()} ${os.arch()}, ${(os.totalmem() / 1024 ** 3).toFixed(1)} GB de RAM, ${os.cpus().length} núcleos (${os.cpus()[0]?.model ?? '?'})`,
+    `Electron ${process.versions.electron}, Chromium ${process.versions.chrome}`,
+    `Memória: ${JSON.stringify(settings)}`,
+    `Escudo: ${JSON.stringify(shieldSettings)}, pronto=${shield.ready}, bloqueios=${shield.totalBlocked}`,
+    `Memória agora: ${totalMemoryMb(metrics.map((m) => ({ pid: m.pid, workingSetSizeKb: m.memory.workingSetSize })))} MB em ${metrics.length} processos`,
+    `Abas: ${tabs?.states().map((t) => `${t.id}${t.active ? '*' : ''}${t.sleeping ? '(dormindo)' : ''} ${t.url}`).join(' | ') ?? '-'}`,
+  ];
+  const file = path.join(app.getPath('downloads'), `bizu-diagnostico-${Date.now()}.txt`);
+  try {
+    writeFileSync(file, diagnostics.format(header));
+    shell.showItemInFolder(file);
+  } catch (error) {
+    console.error('[diagnóstico] não foi possível salvar:', error);
+  }
+}
+
+/** Liga os eventos de uma aba ao diário de diagnóstico. */
+function watchForDiagnostics(contents: Electron.WebContents): void {
+  const url = () => contents.getURL().slice(0, 120);
+  contents.on('console-message', (event) => {
+    const { level, message } = event as unknown as { level: string; message: string };
+    if (level === 'warning' || level === 'error') diagnostics.add(`console ${level}`, `${url()} :: ${message}`);
+  });
+  contents.on('did-navigate', (_e, to) => diagnostics.add('navegou', to));
+  contents.on('did-navigate-in-page', (_e, to, isMainFrame) => isMainFrame && diagnostics.add('navegou (mesma página)', to));
+  contents.on('did-fail-load', (_e, code, desc, failedUrl, isMainFrame) =>
+    diagnostics.add('falhou ao carregar', `${isMainFrame ? 'página' : 'iframe'} ${code} ${desc} ${failedUrl}`),
+  );
+  contents.on('media-started-playing', () => diagnostics.add('vídeo tocando', url()));
+  contents.on('media-paused', () => diagnostics.add('vídeo parou', url()));
+  contents.on('unresponsive', () => diagnostics.add('página travou', url()));
+  contents.on('responsive', () => diagnostics.add('página voltou', url()));
+  contents.on('render-process-gone', (_e, d) => diagnostics.add('processo da página morreu', `${d.reason} ${url()}`));
+}
+
 // --- Regras de segurança para qualquer webContents criado -----------------
 app.on('web-contents-created', (_event, contents) => {
   // Ninguém pode criar <webview> dentro de uma página.
   contents.on('will-attach-webview', (event) => event.preventDefault());
   // Ao trocar de página, zera o contador de bloqueios daquela aba.
   contents.on('did-navigate', () => shield.resetCount(contents.id));
+  watchForDiagnostics(contents);
 });
 
 app.whenReady().then(async () => {
