@@ -39,7 +39,22 @@ export class Shield {
 
     this.respectPausedSites(this.blocker);
     this.blocker.enableBlockingInSession(session);
+    this.onlyFramesForHeaders(session, this.blocker);
     this.injectScriptletsEarly(session, this.blocker);
+  }
+
+  /**
+   * Desempenho: cada "ouvinte" de webRequest faz a requisição parar no
+   * processo principal (o mesmo que desenha a janela) antes de seguir.
+   * O Ghostery escuta onHeadersReceived em TODAS as requisições, mas só
+   * usa isso em páginas e iframes (regras de CSP). Registramos de novo só
+   * para esses tipos: imagens, scripts e vídeos pulam esse passo
+   * (otimização do Electron 44.1 em diante).
+   */
+  private onlyFramesForHeaders(session: Session, blocker: ElectronBlocker): void {
+    session.webRequest.onHeadersReceived({ urls: ['<all_urls>'], types: ['mainFrame', 'subFrame'] }, (details, callback) =>
+      blocker.onHeadersReceived(details, callback),
+    );
   }
 
   /**
