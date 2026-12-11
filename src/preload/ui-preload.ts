@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld('bizu', {
   leaveScam: (id: number) => ipcRenderer.send('scam:leave', id),
   openScamAnyway: (id: number) => ipcRenderer.send('scam:proceed', id),
   reportScamMistake: () => ipcRenderer.send('scam:report'),
+  reportScamSite: () => ipcRenderer.send('scam:report-site'),
   setPanelOpen: (open: boolean) => ipcRenderer.send('panel:set-open', open),
   copySavings: () => ipcRenderer.send('savings:copy'),
   resetSavings: () => ipcRenderer.send('savings:reset'),

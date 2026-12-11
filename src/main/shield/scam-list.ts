@@ -15,6 +15,32 @@ export const SCAM_LIST_URL = 'https://raw.githubusercontent.com/marcaobigz/bizu-
 /** Página para avisar que um site foi bloqueado por engano. */
 export const SCAM_REPORT_URL = 'https://github.com/marcaobigz/bizu-golpes-br/issues/new?template=remover-site.yml';
 
+/** Formulário de denúncia de golpe (issue form do repositório da lista). */
+export const SCAM_NEW_REPORT_URL = 'https://github.com/marcaobigz/bizu-golpes-br/issues/new';
+
+/**
+ * Endereço do formulário de denúncia já preenchido com o site da página.
+ *
+ * Privacidade: vai só o domínio, nunca o caminho nem os parâmetros do link
+ * (que podem ter código de rastreio, CPF, e-mail...). Os pontos viram "[.]"
+ * para ninguém clicar sem querer na issue. Nada é enviado até a pessoa
+ * conferir e confirmar no GitHub. Devolve null se a página não for http(s).
+ */
+export function scamReportUrl(pageUrl: string): string | null {
+  let host: string;
+  try {
+    const parsed = new URL(pageUrl);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    host = parsed.hostname.toLowerCase().replace(/\.$/, '').replace(/^www\./, '');
+  } catch {
+    return null;
+  }
+  if (!host.includes('.')) return null; // localhost, IP local sem ponto...
+  const defanged = host.replace(/\./g, '[.]');
+  const query = new URLSearchParams({ template: 'denunciar-golpe.yml', title: `[golpe] ${defanged}`, endereco: defanged });
+  return `${SCAM_NEW_REPORT_URL}?${query.toString()}`;
+}
+
 /**
  * Sempre bloqueado, mesmo sem internet: serve para testar o aviso.
  * ".invalid" é reservado e nunca existe na internet (RFC 2606).

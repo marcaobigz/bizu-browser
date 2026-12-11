@@ -203,3 +203,4 @@ body.panel-open #scam-warning { right: var(--panel-width); }
 .scam-actions button.danger { color: var(--danger); }
 .scam-box details { margin-top: 24px; color: var(--muted); }
 .scam-box summary { cursor: pointer; }
+#panel .report-scam { width: 100%; height: 32px; margin-top: 12px; background: var(--bg-tab); color: var(--danger); }

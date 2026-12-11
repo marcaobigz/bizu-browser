@@ -32,6 +32,7 @@ const savingsResetEl = document.getElementById('savings-reset') as HTMLButtonEle
 
 const scamWarningEl = document.getElementById('scam-warning') as HTMLElement;
 const scamDomainEl = document.getElementById('scam-domain') as HTMLParagraphElement;
+const reportScamEl = document.getElementById('report-scam') as HTMLButtonElement;
 
 /** Abas com mais memória que isto (em MB) aparecem em destaque. */
 const HIGH_MEMORY_MB = 500;
@@ -89,6 +90,8 @@ function renderTabs(): void {
 function renderToolbar(): void {
   const active = currentTabs.find((t) => t.active);
   backEl.disabled = !active?.canGoBack;
+  // Só dá para denunciar um site de verdade (não a página em branco).
+  reportScamEl.disabled = !/^https?:/.test(active?.url ?? '');
   forwardEl.disabled = !active?.canGoForward;
   if (active && document.activeElement !== addressEl) {
     addressEl.value = active.url === 'about:blank' ? '' : active.url;
@@ -311,6 +314,7 @@ document.getElementById('scam-leave')!.addEventListener('click', () => {
   if (id !== undefined) api.leaveScam(id);
 });
 document.getElementById('scam-report')!.addEventListener('click', () => api.reportScamMistake());
+reportScamEl.addEventListener('click', () => api.reportScamSite());
 document.getElementById('scam-proceed')!.addEventListener('click', () => {
   const id = activeTabId();
   if (id !== undefined) api.openScamAnyway(id);

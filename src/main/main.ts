@@ -5,7 +5,7 @@ import path from 'node:path';
 import { TabManager, type TabState } from './tabs/tab-manager';
 import { Shield } from './shield/shield';
 import { ScamGuard } from './shield/scam-guard';
-import { SCAM_REPORT_URL } from './shield/scam-list';
+import { SCAM_REPORT_URL, scamReportUrl } from './shield/scam-list';
 import { siteFromUrl } from './shield/site-list';
 import { listSetFor, normalizeShieldSettings } from './shield/shield-settings';
 import { loadShieldSettings, saveShieldSettings } from './shield/shield-settings-store';
@@ -113,6 +113,7 @@ function registerIpc(): void {
   on('scam:leave', (id) => typeof id === 'number' && tabs?.leaveScam(id));
   on('scam:proceed', (id) => typeof id === 'number' && tabs?.openScamAnyway(id, (domain) => scamGuard.allow(domain)));
   on('scam:report', () => tabs?.create(SCAM_REPORT_URL));
+  on('scam:report-site', () => reportScamSite());
   on('panel:set-open', (open) => typeof open === 'boolean' && tabs?.setSidePanelWidth(open ? PANEL_WIDTH : 0));
   on('settings:set', (changes) => {
     // normalizeSettings descarta qualquer valor que não seja uma das opções do painel.
@@ -144,6 +145,15 @@ function registerIpc(): void {
   });
 }
 
+/**
+ * "Denunciar golpe": abre, numa aba nova, o formulário de denúncia já com o
+ * domínio da página atual. Nada é enviado: a pessoa confere e envia no GitHub.
+ */
+function reportScamSite(): void {
+  const url = scamReportUrl(tabs?.activeUrl() ?? '');
+  if (url) tabs?.create(url);
+}
+
 /** Atalhos de teclado. O menu fica escondido, mas os atalhos funcionam. */
 function registerShortcuts(): void {
   const menu = Menu.buildFromTemplate([
@@ -158,6 +168,7 @@ function registerShortcuts(): void {
         { label: 'Voltar', accelerator: 'Alt+Left', click: () => tabs?.back() },
         { label: 'Avançar', accelerator: 'Alt+Right', click: () => tabs?.forward() },
         { type: 'separator' },
+        { label: 'Denunciar este site como golpe', click: () => reportScamSite() },
         { label: 'Salvar diagnóstico', click: () => saveDiagnostics() },
         { label: 'Ferramentas de desenvolvedor', accelerator: 'CmdOrCtrl+Shift+I', role: 'toggleDevTools' },
         { role: 'quit', label: 'Sair' },
