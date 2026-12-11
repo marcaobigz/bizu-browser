@@ -1,0 +1,42 @@
+# Teste de ponta a ponta: abre o Bizu no Windows e navega em sites reais
+# (YouTube, G1, Pichau). Para economizar minutos, roda só no Windows, só
+# quando o código do navegador muda num PR, ou quando alguém clica em
+# "Run workflow" na aba Actions.
+name: E2E
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'src/**'
+      - 'e2e/**'
+      - 'package-lock.json'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true # um push novo cancela o teste antigo
+
+jobs:
+  e2e:
+    name: Ponta a ponta (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run e2e
+      - name: Guardar capturas de tela e números
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-resultados
+          path: e2e-results/
+          retention-days: 7

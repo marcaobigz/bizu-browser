@@ -10,7 +10,7 @@
   <div id="tabstrip">
     <div id="tabs" role="tablist"></div>
     <button id="new-tab" title="Nova aba (Ctrl+T)" aria-label="Nova aba">+</button>
-    <div id="memory-total" title="Memória usada pelo navegador inteiro">— MB</div>
+    <button id="memory-total" title="Painel de memória" aria-label="Painel de memória" aria-expanded="false">— MB</button>
   </div>
   <div id="toolbar">
     <button id="back" title="Voltar (Alt+←)" aria-label="Voltar">←</button>
@@ -21,6 +21,49 @@
     </form>
     <button id="shield" title="Escudo" aria-label="Escudo">🛡 <span id="shield-count">0</span></button>
   </div>
+  <aside id="panel" hidden aria-label="Painel de memória">
+    <header>
+      <h2>Memória</h2>
+      <button id="panel-close" title="Fechar painel" aria-label="Fechar painel">×</button>
+    </header>
+
+    <section id="panel-summary">
+      <div id="panel-total">— MB</div>
+      <div id="panel-limit-text"></div>
+      <div id="panel-bar" role="meter" aria-label="Uso de memória em relação ao limite"><div id="panel-bar-fill"></div></div>
+      <div id="panel-saved"></div>
+    </section>
+
+    <section>
+      <h3>Abas</h3>
+      <ul id="panel-tabs"></ul>
+    </section>
+
+    <section id="panel-settings">
+      <h3>Economia</h3>
+      <label>Adormecer abas paradas depois de
+        <select id="set-sleep">
+          <option value="5">5 minutos</option>
+          <option value="15">15 minutos</option>
+          <option value="30">30 minutos</option>
+          <option value="60">1 hora</option>
+          <option value="never">Nunca</option>
+        </select>
+      </label>
+      <label>Limite de RAM do navegador
+        <select id="set-limit">
+          <option value="none">Sem limite</option>
+          <option value="1024">1 GB</option>
+          <option value="1536">1,5 GB</option>
+          <option value="2048">2 GB</option>
+          <option value="3072">3 GB</option>
+          <option value="4096">4 GB</option>
+        </select>
+      </label>
+      <label class="check"><input id="set-lowend" type="checkbox" /> Modo PC fraco</label>
+      <p id="lowend-hint" class="hint"></p>
+    </section>
+  </aside>
   <script src="ui.js"></script>
 </body>
 </html>

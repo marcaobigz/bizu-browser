@@ -16,8 +16,9 @@ Cada fase só começa quando a anterior cumpre o seu "portão". Os prazos são e
 
 ## Fase 1: Versão 0.1 (março de 2027)
 
-- [ ] Abas adormecidas depois de alguns minutos sem uso
-- [ ] Limite de RAM definido pelo usuário
+- [x] Abas adormecidas depois de alguns minutos sem uso
+- [x] Limite de RAM definido pelo usuário
+- [x] Painel de memória com as abas que mais gastam
 - [ ] Contador de anúncios bloqueados com total desde a instalação
 - [ ] Favoritos, histórico e downloads básicos
 - [ ] Interface em português e inglês
@@ -35,7 +36,7 @@ Cada fase só começa quando a anterior cumpre o seu "portão". Os prazos são e
 
 ## Fase 3: Versão 1.0 (dezembro de 2027)
 
-- [ ] Modo PC fraco para computadores com 4 GB
+- [x] Modo PC fraco para computadores com 4 GB (primeira versão já entrou na 0.1)
 - [ ] IA opcional, desligada por padrão, com provedor à escolha do usuário
 - [ ] Assinatura de código no Windows
 

@@ -1,7 +1,7 @@
-import { app, net, Session } from 'electron';
+import { app, ipcMain, net, Session } from 'electron';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { ElectronBlocker } from '@ghostery/adblocker-electron';
+import { ElectronBlocker, Request } from '@ghostery/adblocker-electron';
 import { siteFromUrl } from './site-list';
 
 /**
@@ -39,6 +39,69 @@ export class Shield {
 
     this.respectPausedSites(this.blocker);
     this.blocker.enableBlockingInSession(session);
+    this.onlyFramesForHeaders(session, this.blocker);
+    this.injectScriptletsEarly(session, this.blocker);
+  }
+
+  /**
+   * Desempenho: cada "ouvinte" de webRequest faz a requisição parar no
+   * processo principal (o mesmo que desenha a janela) antes de seguir.
+   * O Ghostery escuta onHeadersReceived em TODAS as requisições, mas só
+   * usa isso em páginas e iframes (regras de CSP). Registramos de novo só
+   * para esses tipos: imagens, scripts e vídeos pulam esse passo
+   * (otimização do Electron 44.1 em diante).
+   */
+  private onlyFramesForHeaders(session: Session, blocker: ElectronBlocker): void {
+    session.webRequest.onHeadersReceived({ urls: ['<all_urls>'], types: ['mainFrame', 'subFrame'] }, (details, callback) =>
+      blocker.onHeadersReceived(details, callback),
+    );
+  }
+
+  /**
+   * Scriptlets são pequenos scripts das listas que "desarmam" anúncios por
+   * dentro da página (o YouTube depende deles). Eles só funcionam se rodarem
+   * ANTES dos scripts do próprio site.
+   *
+   * O Ghostery pede os scriptlets por uma mensagem assíncrona e eles chegam
+   * atrasados: o site já leu os anúncios (e, às vezes, o player quebra no meio).
+   * Por isso usamos o nosso preload (shield-preload.ts), que pede os scriptlets
+   * de forma síncrona assim que a página nasce, e tiramos os scripts da
+   * resposta do Ghostery para não rodarem duas vezes.
+   */
+  private injectScriptletsEarly(session: Session, blocker: ElectronBlocker): void {
+    session.registerPreloadScript({
+      type: 'frame',
+      filePath: path.join(__dirname, '..', '..', 'preload', 'shield-preload.js'),
+    });
+
+    // Atenção: no Electron, a resposta síncrona vai embora na PRIMEIRA vez
+    // que event.returnValue recebe um valor. Por isso ele é definido uma vez só.
+    ipcMain.on('bizu-shield:scriptlets', (event, url: unknown) => {
+      event.returnValue = this.scriptletsFor(event, url);
+    });
+
+    // Na primeira chamada o Ghostery devolve CSS + scriptlets. Os scriptlets
+    // já rodaram cedo, então pedimos só o CSS (getInjectionRules: false).
+    blocker.onInjectCosmeticFilters = async (event, url, msg) => {
+      if (this.pausedSites.has(siteFromUrl(event.sender.getURL()) ?? '')) return;
+      const { hostname, domain } = Request.fromRawDetails({ url, type: 'main_frame' });
+      const isFirstRun = msg === undefined;
+      const { active, styles } = blocker.getCosmeticsFilters({
+        url,
+        hostname,
+        domain,
+        classes: msg?.classes,
+        hrefs: msg?.hrefs,
+        ids: msg?.ids,
+        getBaseRules: isFirstRun,
+        getInjectionRules: false,
+        getExtendedRules: false,
+        getRulesFromHostname: isFirstRun,
+        getRulesFromDOM: !isFirstRun,
+        callerContext: { frameId: event.frameId, processId: event.processId, lifecycle: msg?.lifecycle },
+      });
+      if (active !== false && styles.length > 0) void event.sender.insertCSS(styles, { cssOrigin: 'user' });
+    };
   }
 
   /**
@@ -60,12 +123,26 @@ export class Shield {
     const onHeadersReceived = blocker.onHeadersReceived;
     blocker.onHeadersReceived = (details, callback) =>
       paused(pageSite(details)) ? callback({}) : onHeadersReceived(details, callback);
+  }
 
-    const onInjectCosmeticFilters = blocker.onInjectCosmeticFilters;
-    blocker.onInjectCosmeticFilters = async (event, url, msg) => {
-      if (paused(siteFromUrl(event.sender.getURL()))) return;
-      return onInjectCosmeticFilters(event, url, msg);
-    };
+  /** Scriptlets para a página principal de uma aba. Lista vazia se não houver. */
+  private scriptletsFor(event: Electron.IpcMainEvent, url: unknown): string[] {
+    if (!this.blocker) return [];
+    // Só a página principal da aba, e só endereços http(s) de verdade.
+    if (event.senderFrame !== event.sender.mainFrame || typeof url !== 'string' || !/^https?:/.test(url)) return [];
+    if (this.pausedSites.has(siteFromUrl(url) ?? '')) return [];
+    const { hostname, domain } = Request.fromRawDetails({ url, type: 'main_frame' });
+    const { active, scripts } = this.blocker.getCosmeticsFilters({
+      url,
+      hostname,
+      domain,
+      getBaseRules: false,
+      getInjectionRules: true,
+      getExtendedRules: false,
+      getRulesFromHostname: true,
+      getRulesFromDOM: false,
+    });
+    return active === false ? [] : scripts;
   }
 
   get ready(): boolean {

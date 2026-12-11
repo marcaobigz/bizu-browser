@@ -8,6 +8,8 @@
   --accent: #c98a4b; /* cor de destaque do Bizu */
   --ok: #57b36a;
   --warn: #d9a441;
+  --danger: #d9624f;
+  --panel-width: 320px; /* igual a PANEL_WIDTH no main.ts */
 }
 
 * { box-sizing: border-box; }
@@ -65,7 +67,11 @@ button:disabled { color: var(--muted); cursor: default; }
 .tab.loading .title { color: var(--muted); }
 
 #new-tab { margin-bottom: 3px; font-size: 18px; }
-#memory-total { margin-left: auto; margin-bottom: 9px; color: var(--muted); font-variant-numeric: tabular-nums; }
+#memory-total { margin-left: auto; margin-bottom: 3px; color: var(--muted); font-variant-numeric: tabular-nums; }
+#memory-total[aria-expanded="true"] { background: var(--bg-tab-active); color: var(--text); }
+#memory-total.over { color: var(--danger); }
+
+.tab.sleeping .title { color: var(--muted); font-style: italic; }
 
 #toolbar {
   height: 44px;
@@ -93,3 +99,60 @@ button:disabled { color: var(--muted); cursor: default; }
 #shield { color: var(--ok); font-variant-numeric: tabular-nums; }
 #shield.paused { color: var(--muted); text-decoration: line-through; }
 #shield.loading { color: var(--muted); }
+
+/* --- Painel de memória (fica à direita; as páginas encolhem para dar espaço) --- */
+#panel {
+  position: fixed;
+  top: 84px; /* altura da barra de abas + barra de endereço (TOOLBAR_HEIGHT) */
+  right: 0;
+  bottom: 0;
+  width: var(--panel-width);
+  overflow-y: auto;
+  padding: 12px 14px;
+  background: var(--bg);
+  border-left: 1px solid var(--bg-tab-active);
+}
+#panel[hidden] { display: none; }
+#panel header { display: flex; align-items: center; justify-content: space-between; }
+#panel h2 { margin: 0; font-size: 15px; }
+#panel h3 { margin: 18px 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+
+#panel-total { font-size: 28px; font-weight: 600; margin-top: 10px; font-variant-numeric: tabular-nums; }
+#panel-limit-text, #panel-saved, .hint { color: var(--muted); }
+#panel-bar { height: 8px; margin: 8px 0; border-radius: 4px; background: var(--bg-tab); overflow: hidden; }
+#panel-bar[hidden] { display: none; }
+#panel-bar-fill { height: 100%; width: 0; background: var(--ok); transition: width .3s; }
+#panel-bar-fill.over { background: var(--danger); }
+
+#panel-tabs { list-style: none; margin: 0; padding: 0; }
+#panel-tabs li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+#panel-tabs li:hover { background: var(--bg-tab); }
+#panel-tabs li.active { background: var(--bg-tab-active); }
+#panel-tabs li.sleeping { color: var(--muted); }
+#panel-tabs img { width: 48px; height: 30px; object-fit: cover; border-radius: 3px; flex: none; }
+#panel-tabs .title { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#panel-tabs .mem { font-size: 12px; font-variant-numeric: tabular-nums; }
+#panel-tabs .mem.high { color: var(--warn); }
+#panel-tabs button { height: 24px; min-width: 24px; padding: 0 4px; }
+
+#panel-settings label { display: block; margin-bottom: 10px; }
+#panel-settings select {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  height: 28px;
+  background: var(--bg-input);
+  color: var(--text);
+  border: 1px solid var(--bg-tab-active);
+  border-radius: 6px;
+  font: inherit;
+}
+#panel-settings label.check { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.hint { margin: 4px 0 0; font-size: 12px; line-height: 1.4; }

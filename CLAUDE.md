@@ -14,7 +14,7 @@ Bizu: navegador desktop leve, feito com Electron + TypeScript. Foco em pouca RAM
 
 ## Regras
 
-1. **Segurança primeiro.** Nunca mude `src/main/tabs/web-preferences.ts` para afrouxar a segurança. Sites nunca recebem preload, Node ou IPC. Leia `docs/SEGURANCA.md`.
+1. **Segurança primeiro.** Nunca mude `src/main/tabs/web-preferences.ts` para afrouxar a segurança. Sites nunca recebem Node, nem a API `window.bizu`. A única exceção são os preloads do escudo (o do Ghostery e `src/preload/shield-preload.ts`), que rodam num mundo isolado e não dão nenhuma função ao site. Leia `docs/SEGURANCA.md`.
 2. Todo IPC novo: registrar com o helper `on()` em `main.ts` (que confere a origem) e validar o tipo dos argumentos.
 3. Lógica pura (sem Electron) vai em arquivo próprio e ganha teste em `test/`. Exemplos: `url.ts`, `memory.ts`, `site-list.ts`.
 4. Um assunto por pasta: `tabs/`, `shield/`, `memory/`, `ui/`.

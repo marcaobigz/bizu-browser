@@ -8,21 +8,40 @@ const backEl = document.getElementById('back') as HTMLButtonElement;
 const forwardEl = document.getElementById('forward') as HTMLButtonElement;
 const shieldEl = document.getElementById('shield') as HTMLButtonElement;
 const shieldCountEl = document.getElementById('shield-count') as HTMLSpanElement;
-const memoryTotalEl = document.getElementById('memory-total') as HTMLDivElement;
+const memoryTotalEl = document.getElementById('memory-total') as HTMLButtonElement;
+const panelEl = document.getElementById('panel') as HTMLElement;
+const panelTotalEl = document.getElementById('panel-total') as HTMLDivElement;
+const panelLimitTextEl = document.getElementById('panel-limit-text') as HTMLDivElement;
+const panelBarEl = document.getElementById('panel-bar') as HTMLDivElement;
+const panelBarFillEl = document.getElementById('panel-bar-fill') as HTMLDivElement;
+const panelSavedEl = document.getElementById('panel-saved') as HTMLDivElement;
+const panelTabsEl = document.getElementById('panel-tabs') as HTMLUListElement;
+const setSleepEl = document.getElementById('set-sleep') as HTMLSelectElement;
+const setLimitEl = document.getElementById('set-limit') as HTMLSelectElement;
+const setLowEndEl = document.getElementById('set-lowend') as HTMLInputElement;
+const lowEndHintEl = document.getElementById('lowend-hint') as HTMLParagraphElement;
 
 /** Abas com mais memória que isto (em MB) aparecem em destaque. */
 const HIGH_MEMORY_MB = 500;
 
 let currentTabs: TabState[] = [];
 let lastStats: Stats | null = null;
+let lastSettings: SettingsInfo | null = null;
+let panelOpen = false;
+
+/** 812 -> "812 MB"; 1536 -> "1,5 GB". */
+function formatMb(mb: number): string {
+  if (mb < 1024) return `${mb} MB`;
+  return `${(mb / 1024).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} GB`;
+}
 
 function renderTabs(): void {
   tabsEl.replaceChildren(
     ...currentTabs.map((tab) => {
       const el = document.createElement('div');
-      el.className = 'tab' + (tab.active ? ' active' : '') + (tab.loading ? ' loading' : '');
+      el.className = 'tab' + (tab.active ? ' active' : '') + (tab.loading ? ' loading' : '') + (tab.sleeping ? ' sleeping' : '');
       el.setAttribute('role', 'tab');
-      el.title = tab.title;
+      el.title = tab.sleeping ? `${tab.title} (dormindo: clique para acordar)` : tab.title;
       el.addEventListener('mousedown', (event) => {
         if (event.button === 1) api.closeTab(tab.id); // botão do meio fecha
         else if (event.button === 0) api.activateTab(tab.id);
@@ -35,7 +54,9 @@ function renderTabs(): void {
       const mem = document.createElement('span');
       mem.className = 'mem';
       const mb = lastStats?.memoryByTab[tab.id];
-      if (mb !== undefined) {
+      if (tab.sleeping) {
+        mem.textContent = '💤';
+      } else if (mb !== undefined) {
         mem.textContent = `${mb} MB`;
         if (mb >= HIGH_MEMORY_MB) mem.classList.add('high');
       }
@@ -64,7 +85,9 @@ function renderToolbar(): void {
 
 function renderStats(): void {
   if (!lastStats) return;
-  memoryTotalEl.textContent = `${lastStats.totalMb} MB no total`;
+  const { totalMb, ramLimitMb } = lastStats;
+  memoryTotalEl.textContent = ramLimitMb === null ? `${formatMb(totalMb)} no total` : `${formatMb(totalMb)} de ${formatMb(ramLimitMb)}`;
+  memoryTotalEl.classList.toggle('over', ramLimitMb !== null && totalMb > ramLimitMb);
   shieldEl.classList.toggle('loading', !lastStats.shieldReady);
   shieldEl.classList.toggle('paused', lastStats.sitePaused);
   shieldCountEl.textContent = String(lastStats.blockedActive);
@@ -75,17 +98,132 @@ function renderStats(): void {
       : `${lastStats.blockedActive} bloqueados nesta página, ${lastStats.blockedTotal} desde que abriu. Clique para desligar neste site.`;
 }
 
+// --- Painel de memória --------------------------------------------------
+
+function setPanelOpen(open: boolean): void {
+  panelOpen = open;
+  panelEl.hidden = !open;
+  memoryTotalEl.setAttribute('aria-expanded', String(open));
+  // O processo principal encolhe as páginas para abrir espaço para o painel.
+  api.setPanelOpen(open);
+  renderPanel();
+}
+
+function renderPanel(): void {
+  if (!panelOpen || !lastStats) return;
+  const { totalMb, ramLimitMb, savedMb, memoryByTab } = lastStats;
+
+  panelTotalEl.textContent = formatMb(totalMb);
+  if (ramLimitMb === null) {
+    panelLimitTextEl.textContent = 'usados pelo Bizu inteiro (sem limite definido)';
+    panelBarEl.hidden = true;
+  } else {
+    const percent = Math.round((totalMb / ramLimitMb) * 100);
+    panelLimitTextEl.textContent = `de ${formatMb(ramLimitMb)} do limite (${percent}%)`;
+    panelBarEl.hidden = false;
+    panelBarFillEl.style.width = `${Math.min(100, percent)}%`;
+    panelBarFillEl.classList.toggle('over', totalMb > ramLimitMb);
+  }
+  const sleepingCount = currentTabs.filter((t) => t.sleeping).length;
+  panelSavedEl.textContent =
+    sleepingCount === 0
+      ? 'Nenhuma aba dormindo agora.'
+      : `${sleepingCount} ${sleepingCount === 1 ? 'aba dormindo poupa' : 'abas dormindo poupam'} cerca de ${formatMb(savedMb)}.`;
+
+  // Abas acordadas primeiro, da que mais gasta para a que menos gasta.
+  const sorted = [...currentTabs].sort((a, b) => {
+    if (a.sleeping !== b.sleeping) return a.sleeping ? 1 : -1;
+    return (memoryByTab[b.id] ?? 0) - (memoryByTab[a.id] ?? 0);
+  });
+
+  panelTabsEl.replaceChildren(
+    ...sorted.map((tab) => {
+      const li = document.createElement('li');
+      li.className = (tab.active ? 'active' : '') + (tab.sleeping ? ' sleeping' : '');
+      li.title = tab.url;
+      li.addEventListener('click', () => api.activateTab(tab.id));
+
+      if (tab.thumbnail) {
+        const img = document.createElement('img');
+        img.src = tab.thumbnail;
+        img.alt = '';
+        li.append(img);
+      }
+
+      const title = document.createElement('span');
+      title.className = 'title';
+      title.textContent = tab.title;
+
+      const mem = document.createElement('span');
+      mem.className = 'mem';
+      const mb = memoryByTab[tab.id];
+      mem.textContent = tab.sleeping ? 'dormindo' : mb === undefined ? '—' : formatMb(mb);
+      if (!tab.sleeping && mb !== undefined && mb >= HIGH_MEMORY_MB) mem.classList.add('high');
+
+      li.append(title, mem);
+
+      if (!tab.sleeping && !tab.active) {
+        const sleep = document.createElement('button');
+        sleep.textContent = '💤';
+        sleep.title = 'Adormecer esta aba agora';
+        sleep.addEventListener('click', (event) => {
+          event.stopPropagation();
+          api.sleepTab(tab.id);
+        });
+        li.append(sleep);
+      }
+      return li;
+    }),
+  );
+}
+
+function renderSettings(): void {
+  if (!lastSettings) return;
+  const { settings, effective, machineMemoryGb, lowEndSuggested } = lastSettings;
+  setSleepEl.value = settings.sleepAfterMinutes === null ? 'never' : String(settings.sleepAfterMinutes);
+  setLimitEl.value = settings.ramLimitMb === null ? 'none' : String(settings.ramLimitMb);
+  setLowEndEl.checked = settings.lowEndMode;
+
+  const gb = machineMemoryGb.toLocaleString('pt-BR');
+  if (settings.lowEndMode) {
+    lowEndHintEl.textContent =
+      `Ligado: abas dormem depois de ${effective.sleepAfterMinutes} minutos, o limite fica em ` +
+      `${formatMb(effective.ramLimitMb ?? 0)} e não guardamos miniaturas. Seu computador tem ${gb} GB de RAM.`;
+  } else if (lowEndSuggested) {
+    lowEndHintEl.textContent = `Seu computador tem ${gb} GB de RAM. Recomendamos ligar o Modo PC fraco.`;
+  } else {
+    lowEndHintEl.textContent = 'Para computadores com 4 GB de RAM ou menos: regras de economia mais fortes.';
+  }
+}
+
 api.onTabs((tabs) => {
   currentTabs = tabs;
   renderTabs();
   renderToolbar();
+  renderPanel();
 });
 
 api.onStats((stats) => {
   lastStats = stats;
   renderStats();
   renderTabs();
+  renderPanel();
 });
+
+api.onSettings((info) => {
+  lastSettings = info;
+  renderSettings();
+});
+
+memoryTotalEl.addEventListener('click', () => setPanelOpen(!panelOpen));
+document.getElementById('panel-close')!.addEventListener('click', () => setPanelOpen(false));
+setSleepEl.addEventListener('change', () => {
+  api.setSettings({ sleepAfterMinutes: setSleepEl.value === 'never' ? null : Number(setSleepEl.value) });
+});
+setLimitEl.addEventListener('change', () => {
+  api.setSettings({ ramLimitMb: setLimitEl.value === 'none' ? null : Number(setLimitEl.value) });
+});
+setLowEndEl.addEventListener('change', () => api.setSettings({ lowEndMode: setLowEndEl.checked }));
 
 api.onFocusAddress(() => {
   addressEl.focus();
