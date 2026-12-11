@@ -27,6 +27,15 @@ const NEWS_SITES = ['https://g1.globo.com/', 'https://www.pichau.com.br/'];
 const results = [];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/** Desiste de esperar depois de `ms`: uma página travada não pode travar o teste inteiro. */
+function withTimeout(promise, ms, what) {
+  let timer;
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`tempo esgotado (${ms / 1000} s): ${what}`)), ms); }),
+  ]).finally(() => clearTimeout(timer));
+}
+
 function record(name, status, details) {
   results.push({ name, status, ...details });
   const line = `${name}: ${status} ${JSON.stringify(details)}`;
@@ -61,6 +70,17 @@ async function launch() {
       lag.samples.push(Math.max(0, now - lag.last - 50));
       lag.last = now;
     }, 50);
+  });
+  // Anota quando uma aba trava ("não está respondendo") ou o processo dela morre.
+  await app.evaluate(({ app }) => {
+    globalThis.__bizuEvents = [];
+    const note = (what, wc, extra) => globalThis.__bizuEvents.push({ what, url: wc.getURL().slice(0, 80), at: Date.now(), ...extra });
+    app.on('web-contents-created', (_e, wc) => {
+      wc.on('unresponsive', () => note('pagina travou', wc));
+      wc.on('responsive', () => note('pagina voltou', wc));
+      wc.on('render-process-gone', (_e2, d) => note('processo da pagina morreu', wc, { reason: d.reason }));
+    });
+    app.on('child-process-gone', (_e, d) => globalThis.__bizuEvents.push({ what: 'processo morreu', type: d.type, reason: d.reason }));
   });
   // Mede travadas da interface (tarefas longas na barra de abas).
   await ui.evaluate(() => {
@@ -117,27 +137,27 @@ async function go(app, ui, url) {
 
 /** Executa JavaScript na página da aba ativa (não na interface). */
 async function inActiveTab(app, code) {
-  return app.evaluate(async ({ BrowserWindow, webContents }, code) => {
+  return withTimeout(app.evaluate(async ({ BrowserWindow, webContents }, code) => {
     const uiWc = BrowserWindow.getAllWindows()[0].webContents;
     const tabs = webContents.getAllWebContents().filter((w) => w !== uiWc && w.getType() !== 'remote' && !w.getURL().startsWith('devtools:'));
     const wc = tabs.find((w) => w.isFocused()) ?? tabs.at(-1);
     return wc ? wc.executeJavaScript(code, true) : null;
-  }, code);
+  }, code), 20_000, 'JavaScript na aba');
 }
 
 /** Captura de tela da janela inteira, com a página (o Playwright sozinho só vê a interface). */
 async function screenshot(app, name) {
-  const b64 = await app.evaluate(async ({ BrowserWindow }) => {
+  const b64 = await withTimeout(app.evaluate(async ({ BrowserWindow }) => {
     const win = BrowserWindow.getAllWindows()[0];
     return (await win.webContents.capturePage()).toPNG().toString('base64');
-  }).catch(() => null);
+  }), 10_000, 'captura').catch(() => null);
   // A página fica numa "view" separada; capturamos também ela.
-  const page64 = await app.evaluate(async ({ BrowserWindow, webContents }) => {
+  const page64 = await withTimeout(app.evaluate(async ({ BrowserWindow, webContents }) => {
     const uiWc = BrowserWindow.getAllWindows()[0].webContents;
     const wc = webContents.getAllWebContents().find((w) => w !== uiWc && w.isFocused()) ??
       webContents.getAllWebContents().filter((w) => w !== uiWc).at(-1);
     return wc ? (await wc.capturePage()).toPNG().toString('base64') : null;
-  }).catch(() => null);
+  }), 10_000, 'captura').catch(() => null);
   if (b64) writeFileSync(path.join(OUT, `${os.platform()}-${name}-interface.png`), Buffer.from(b64, 'base64'));
   if (page64) writeFileSync(path.join(OUT, `${os.platform()}-${name}-pagina.png`), Buffer.from(page64, 'base64'));
 }
@@ -163,7 +183,7 @@ async function youtube(app, ui) {
   const check = `(async () => {
     const text = document.body ? document.body.innerText : '';
     const v = document.querySelector('video');
-    if (v) { v.muted = true; try { await v.play(); } catch {} }
+    if (v) { v.muted = true; v.play().catch(() => {}); } // sem await: play() pode nunca terminar
     const t0 = v ? v.currentTime : 0;
     await new Promise((r) => setTimeout(r, 4000));
     return {
@@ -205,6 +225,8 @@ async function newsSites(app, ui) {
     const name = `Site ${new URL(url).hostname}`;
     await resetLag(app, ui);
     const cpu0 = await cpuMs(app);
+    await ui.click('#new-tab'); // aba nova: se a anterior travou, não atrapalha esta
+    await sleep(500);
     const load = await go(app, ui, url);
     await sleep(3000);
     // Rola a página como uma pessoa lendo, para pegar engasgos ao rolar.
@@ -295,7 +317,7 @@ try {
   record('Escudo carregou as listas', ready ? 'ok' : 'falha', {});
   for (const scenario of [youtube, newsSites, manyTabs, sleepingTabs]) {
     try {
-      await scenario(app, ui);
+      await withTimeout(scenario(app, ui), 180_000, scenario.name);
     } catch (error) {
       record(scenario.name, 'falha', { erro: String(error).slice(0, 500) });
     }
@@ -303,7 +325,9 @@ try {
 } catch (error) {
   crashed = error;
 } finally {
-  await app.close().catch(() => {});
+  const events = await withTimeout(app.evaluate(() => globalThis.__bizuEvents), 5000, 'eventos').catch(() => null);
+  record('Travamentos e quedas', events && events.length === 0 ? 'ok' : events ? 'falha' : 'aviso', { eventos: events ?? 'o navegador não respondeu' });
+  await withTimeout(app.close(), 15_000, 'fechar').catch(() => app.process().kill());
 }
 
 writeFileSync(path.join(OUT, `${os.platform()}-resultados.json`), JSON.stringify(results, null, 2));
