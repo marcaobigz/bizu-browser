@@ -7,55 +7,144 @@
   <link rel="stylesheet" href="ui.css" />
 </head>
 <body>
+  <!-- Faixa de abas (em cima). Com "abas verticais" ela some e as abas vão para #vtabs. -->
   <div id="tabstrip">
     <div id="tabs" role="tablist"></div>
     <button id="new-tab" title="Nova aba (Ctrl+T)" aria-label="Nova aba">+</button>
-    <button id="memory-total" title="Painel de memória" aria-label="Painel de memória" aria-expanded="false">— MB</button>
   </div>
+
   <div id="toolbar">
     <button id="back" title="Voltar (Alt+←)" aria-label="Voltar">←</button>
     <button id="forward" title="Avançar (Alt+→)" aria-label="Avançar">→</button>
     <button id="reload" title="Recarregar (Ctrl+R)" aria-label="Recarregar">⟳</button>
     <form id="address-form">
       <input id="address" type="text" spellcheck="false" autocomplete="off" placeholder="Pesquise ou digite um endereço" aria-label="Barra de endereço" />
+      <button id="star" type="button" title="Favoritar esta página (Ctrl+D)" aria-label="Favoritar" aria-pressed="false">☆</button>
     </form>
+    <button id="zoom-badge" hidden title="Voltar o zoom para 100% (Ctrl+0)">100%</button>
+    <button id="translate-button" hidden title="Traduzir esta página (Ctrl+Shift+Y)" aria-label="Traduzir">文A</button>
     <button id="shield" title="Escudo" aria-label="Escudo">🛡 <span id="shield-count">0</span></button>
+    <button id="memory-total" title="Memória usada pelo Bizu" aria-label="Painel de memória" aria-expanded="false">— MB</button>
   </div>
-  <main id="scam-warning" hidden aria-live="assertive">
-    <div class="scam-box">
-      <div class="scam-icon" aria-hidden="true">⚠️</div>
-      <h1>Cuidado: este site foi denunciado como golpe</h1>
-      <p class="scam-domain" id="scam-domain"></p>
-      <p>Ele está na lista <strong>Bizu Golpes BR</strong>, feita por brasileiros que viram este endereço sendo usado para enganar pessoas: Pix falso, boleto adulterado, loja que não entrega ou imitação de banco e governo.</p>
-      <p>O Bizu não abriu a página. <strong>Não digite senhas, dados de cartão nem faça Pix</strong> por um link que chegou por SMS, WhatsApp ou anúncio.</p>
-      <div class="scam-actions">
-        <button id="scam-leave" class="primary">Voltar para a segurança</button>
-      </div>
-      <details>
-        <summary>Mais opções</summary>
-        <p>Tem certeza de que o site é legítimo? Você pode avisar que foi um engano ou abrir a página mesmo assim (só desta vez, até fechar o Bizu).</p>
-        <div class="scam-actions">
-          <button id="scam-report">Avisar que é engano</button>
-          <button id="scam-proceed" class="danger">Abrir mesmo assim</button>
-        </div>
-      </details>
-    </div>
-  </main>
-  <aside id="panel" hidden aria-label="Painel de memória">
+
+  <!-- Faixas que aparecem embaixo da barra de endereço (empurram a página). -->
+  <div id="findbar" class="infobar" hidden>
+    <input id="find-input" type="search" spellcheck="false" placeholder="Localizar na página" aria-label="Localizar na página" />
+    <span id="find-count" class="hint"></span>
+    <button id="find-prev" title="Anterior (Shift+Enter)" aria-label="Anterior">↑</button>
+    <button id="find-next" title="Próximo (Enter)" aria-label="Próximo">↓</button>
+    <button id="find-close" title="Fechar (Esc)" aria-label="Fechar">×</button>
+  </div>
+  <div id="translatebar" class="infobar" hidden>
+    <span class="infobar-icon" aria-hidden="true">文A</span>
+    <span id="translate-text"></span>
+    <button id="translate-go" class="primary">Traduzir para o português</button>
+    <button id="translate-original">Mostrar original</button>
+    <span class="hint" id="translate-note">Roda no seu computador: nada da página sai daqui.</span>
+    <button id="translate-close" title="Fechar" aria-label="Fechar">×</button>
+  </div>
+
+  <!-- Faixa de ícones à esquerda: cada ícone abre o seu painel. -->
+  <nav id="rail" aria-label="Painéis">
+    <button data-panel="tabs" id="rail-tabs" title="Abas (Ctrl+Shift+A)" aria-label="Abas">▤</button>
+    <button data-panel="bookmarks" title="Favoritos (Ctrl+Shift+O)" aria-label="Favoritos">★</button>
+    <button data-panel="history" title="Histórico (Ctrl+H)" aria-label="Histórico">🕘</button>
+    <button data-panel="downloads" id="rail-downloads" title="Downloads (Ctrl+J)" aria-label="Downloads">⬇<span id="download-badge" hidden></span></button>
+    <button data-panel="memory" title="Memória" aria-label="Memória">▦</button>
+    <button data-panel="savings" title="Sua economia" aria-label="Sua economia">💰</button>
+    <button data-panel="shield" title="Escudo e golpes" aria-label="Escudo e golpes">🛡</button>
+    <span class="rail-space"></span>
+    <button data-panel="settings" title="Ajustes" aria-label="Ajustes">⚙</button>
+  </nav>
+
+  <!-- Abas verticais (opção nos Ajustes). -->
+  <div id="vtabs" hidden>
+    <button id="vtabs-new" class="wide">+ Nova aba</button>
+    <div id="vtabs-list" role="tablist"></div>
+  </div>
+
+  <aside id="panel" hidden aria-labelledby="panel-title">
     <header>
-      <h2>Memória</h2>
+      <h2 id="panel-title"></h2>
       <button id="panel-close" title="Fechar painel" aria-label="Fechar painel">×</button>
     </header>
 
-    <section id="panel-summary">
+    <section data-panel="tabs">
+      <input id="tab-search" class="search" type="search" placeholder="Buscar nas abas abertas" aria-label="Buscar nas abas" />
+      <div class="row-actions">
+        <button id="tabs-reopen" title="Ctrl+Shift+T">Reabrir fechada</button>
+        <button id="tabs-duplicates">Fechar repetidas</button>
+      </div>
+      <p class="hint">Clique com o botão direito numa aba para fixar, agrupar ou silenciar. Recolher um grupo adormece as abas dele.</p>
+      <ul id="panel-tabs" class="list"></ul>
+    </section>
+
+    <section data-panel="bookmarks">
+      <input id="bookmark-search" class="search" type="search" placeholder="Buscar nos favoritos" aria-label="Buscar nos favoritos" />
+      <ul id="bookmark-list" class="list"></ul>
+      <p id="bookmark-empty" class="hint">Nenhum favorito ainda. Clique na estrela ☆ da barra de endereço (ou Ctrl+D).</p>
+      <button id="bookmark-import" class="wide">Importar favoritos do Chrome ou Edge</button>
+      <p id="bookmark-import-status" class="hint" role="status"></p>
+    </section>
+
+    <section data-panel="history">
+      <input id="history-search" class="search" type="search" placeholder="Buscar no histórico" aria-label="Buscar no histórico" />
+      <div id="history-list"></div>
+      <p id="history-empty" class="hint" hidden>Nada encontrado.</p>
+      <label class="inline">Apagar
+        <select id="history-clear-range">
+          <option value="hour">da última hora</option>
+          <option value="day">das últimas 24 horas</option>
+          <option value="week">dos últimos 7 dias</option>
+          <option value="all">tudo</option>
+        </select>
+        <button id="history-clear">Apagar</button>
+      </label>
+    </section>
+
+    <section data-panel="downloads">
+      <div class="row-actions">
+        <button id="downloads-folder">Abrir pasta Downloads</button>
+        <button id="downloads-clear">Limpar lista</button>
+      </div>
+      <ul id="download-list" class="list"></ul>
+      <p id="download-empty" class="hint">Nenhum download por enquanto.</p>
+    </section>
+
+    <section data-panel="memory">
       <div id="panel-total">— MB</div>
       <div id="panel-limit-text"></div>
       <div id="panel-bar" role="meter" aria-label="Uso de memória em relação ao limite"><div id="panel-bar-fill"></div></div>
       <div id="panel-saved"></div>
+      <h3>Abas que mais gastam</h3>
+      <ul id="memory-tabs" class="list"></ul>
+      <h3>Ajustes de memória</h3>
+      <div class="form">
+        <label>Adormecer abas paradas depois de
+          <select id="set-sleep">
+            <option value="5">5 minutos</option>
+            <option value="15">15 minutos</option>
+            <option value="30">30 minutos</option>
+            <option value="60">1 hora</option>
+            <option value="never">Nunca</option>
+          </select>
+        </label>
+        <label>Limite de RAM do navegador
+          <select id="set-limit">
+            <option value="none">Sem limite</option>
+            <option value="1024">1 GB</option>
+            <option value="1536">1,5 GB</option>
+            <option value="2048">2 GB</option>
+            <option value="3072">3 GB</option>
+            <option value="4096">4 GB</option>
+          </select>
+        </label>
+        <label class="check"><input id="set-lowend" type="checkbox" /> Modo PC fraco</label>
+        <p id="lowend-hint" class="hint"></p>
+      </div>
     </section>
 
-    <section id="panel-savings">
-      <h3>Sua economia</h3>
+    <section data-panel="savings">
       <p id="savings-since" class="hint"></p>
       <dl class="savings-grid">
         <div><dt>Anúncios e rastreadores bloqueados</dt><dd id="savings-blocked">0</dd></div>
@@ -70,40 +159,15 @@
       <p class="hint">* Estimativa: tamanho médio de cada tipo de anúncio e internet de 10 Mbit/s.</p>
     </section>
 
-    <section>
-      <h3>Abas</h3>
-      <ul id="panel-tabs"></ul>
-    </section>
-
-    <section id="panel-settings">
-      <h3>Ajustes de memória</h3>
-      <label>Adormecer abas paradas depois de
-        <select id="set-sleep">
-          <option value="5">5 minutos</option>
-          <option value="15">15 minutos</option>
-          <option value="30">30 minutos</option>
-          <option value="60">1 hora</option>
-          <option value="never">Nunca</option>
-        </select>
-      </label>
-      <label>Limite de RAM do navegador
-        <select id="set-limit">
-          <option value="none">Sem limite</option>
-          <option value="1024">1 GB</option>
-          <option value="1536">1,5 GB</option>
-          <option value="2048">2 GB</option>
-          <option value="3072">3 GB</option>
-          <option value="4096">4 GB</option>
-        </select>
-      </label>
-      <label class="check"><input id="set-lowend" type="checkbox" /> Modo PC fraco</label>
-      <p id="lowend-hint" class="hint"></p>
-    </section>
-
-    <section id="panel-shield">
-      <h3>Escudo</h3>
-      <label class="check"><input id="set-annoyances" type="checkbox" /> Bloquear avisos de cookies e irritações</label>
-      <p class="hint">Esconde as janelas de "aceite os cookies", convites de newsletter e faixas de "baixe o app". Se algum site quebrar, desligue aqui.</p>
+    <section data-panel="shield">
+      <div class="shield-site">
+        <div><strong id="shield-site-name">—</strong><div id="shield-site-status" class="hint"></div></div>
+        <button id="shield-site-toggle"></button>
+      </div>
+      <div class="form">
+        <label class="check"><input id="set-annoyances" type="checkbox" /> Bloquear avisos de cookies e irritações</label>
+        <p class="hint">Esconde as janelas de "aceite os cookies", convites de newsletter e faixas de "baixe o app". Se algum site quebrar, desligue aqui.</p>
+      </div>
       <button id="report-scam" class="report-scam" aria-expanded="false">🚨 Denunciar este site como golpe</button>
       <form id="report-form" class="report-form" hidden>
         <p>Site: <code id="report-domain"></code></p>
@@ -139,7 +203,110 @@
         <p class="hint">Vai só o domínio do site (nunca o link inteiro) e o que você escreveu, sem seu nome nem conta. Uma pessoa confere antes de o site entrar na lista. Tem conta no GitHub? <a href="#" id="report-github">Denuncie por lá</a>.</p>
       </form>
     </section>
+
+    <section data-panel="settings">
+      <h3>Busca</h3>
+      <div class="form">
+        <label>Buscador da barra de endereço
+          <select id="set-engine"></select>
+        </label>
+      </div>
+      <h3>Abas</h3>
+      <div class="form">
+        <label class="check"><input id="set-restore" type="checkbox" /> Ao abrir, trazer de volta as abas da última vez</label>
+        <p class="hint">Elas voltam dormindo: só carregam quando você clica.</p>
+        <label class="check"><input id="set-vertical" type="checkbox" /> Abas na lateral (verticais)</label>
+        <p class="hint">Melhor para quem trabalha com muitas abas: os títulos não somem.</p>
+      </div>
+      <h3>Downloads e tradução</h3>
+      <div class="form">
+        <label class="check"><input id="set-ask-save" type="checkbox" /> Perguntar onde salvar cada download</label>
+        <label class="check"><input id="set-translate" type="checkbox" /> Oferecer tradução de páginas em outro idioma</label>
+        <p class="hint">A tradução roda no seu computador (tradutor do projeto Bergamot, o mesmo do Firefox). Cada idioma baixa uns 20 MB na primeira vez.</p>
+      </div>
+      <h3>Limpar dados de navegação</h3>
+      <div class="form">
+        <label class="check"><input id="clear-history" type="checkbox" checked /> Histórico</label>
+        <label class="check"><input id="clear-cookies" type="checkbox" /> Cookies e dados de sites (sai das contas)</label>
+        <label class="check"><input id="clear-cache" type="checkbox" checked /> Arquivos guardados (cache)</label>
+        <button id="clear-data" class="wide">Limpar agora</button>
+        <p id="clear-status" class="hint" role="status"></p>
+      </div>
+      <h3>Navegador padrão</h3>
+      <button id="make-default" class="wide">Tornar o Bizu o navegador padrão</button>
+      <h3>Atalhos de teclado</h3>
+      <dl class="shortcuts">
+        <dt>Ctrl+T / Ctrl+W</dt><dd>Nova aba / fechar aba</dd>
+        <dt>Ctrl+Shift+T</dt><dd>Reabrir aba fechada</dd>
+        <dt>Ctrl+Tab / Ctrl+Shift+Tab</dt><dd>Próxima / aba anterior</dd>
+        <dt>Ctrl+1 … Ctrl+8, Ctrl+9</dt><dd>Ir para a aba N / última aba</dd>
+        <dt>Ctrl+Shift+A</dt><dd>Buscar nas abas</dd>
+        <dt>Ctrl+L, Alt+D, F6</dt><dd>Barra de endereço</dd>
+        <dt>Ctrl+F, F3</dt><dd>Localizar na página</dd>
+        <dt>Ctrl+ + / Ctrl+ - / Ctrl+0</dt><dd>Zoom</dd>
+        <dt>Ctrl+D</dt><dd>Favoritar</dd>
+        <dt>Ctrl+H / Ctrl+J / Ctrl+Shift+O</dt><dd>Histórico / downloads / favoritos</dd>
+        <dt>Ctrl+Shift+Y</dt><dd>Traduzir a página</dd>
+        <dt>Ctrl+R, F5 / Ctrl+Shift+R</dt><dd>Recarregar / sem cache</dd>
+        <dt>Ctrl+P</dt><dd>Imprimir</dd>
+        <dt>F11</dt><dd>Tela cheia</dd>
+        <dt>Ctrl+Shift+Del</dt><dd>Limpar dados de navegação</dd>
+        <dt>Alt</dt><dd>Mostrar o menu</dd>
+      </dl>
+      <h3>Sobre</h3>
+      <p class="hint">Bizu by BigZ Studio. Código aberto (MPL-2.0). <button id="save-diagnostics" class="link">Salvar diagnóstico</button></p>
+    </section>
   </aside>
+
+  <!-- Telas que a interface desenha no lugar da página (a página fica escondida). -->
+  <main id="newtab" class="page-overlay" hidden>
+    <div class="newtab-box">
+      <div class="brand"><span class="brand-mark">b</span> bizu</div>
+      <form id="newtab-form">
+        <input id="newtab-search" type="search" spellcheck="false" autocomplete="off" placeholder="Pesquise ou digite um endereço" aria-label="Pesquisar" />
+      </form>
+      <div id="top-sites"></div>
+      <p id="newtab-savings" class="newtab-savings"></p>
+      <p id="newtab-tip" class="newtab-tip"></p>
+    </div>
+  </main>
+
+  <main id="error-page" class="page-overlay" hidden aria-live="polite">
+    <div class="error-box">
+      <div class="error-icon" aria-hidden="true">🔌</div>
+      <h1 id="error-title"></h1>
+      <p id="error-text"></p>
+      <p class="hint" id="error-detail"></p>
+      <div class="scam-actions">
+        <button id="error-retry" class="primary">Tentar de novo</button>
+        <button id="error-back">Voltar</button>
+        <button id="error-shield" hidden>Desligar o escudo neste site</button>
+      </div>
+    </div>
+  </main>
+
+  <main id="scam-warning" class="page-overlay" hidden aria-live="assertive">
+    <div class="scam-box">
+      <div class="scam-icon" aria-hidden="true">⚠️</div>
+      <h1>Cuidado: este site foi denunciado como golpe</h1>
+      <p class="scam-domain" id="scam-domain"></p>
+      <p>Ele está na lista <strong>Bizu Golpes BR</strong>, feita por brasileiros que viram este endereço sendo usado para enganar pessoas: Pix falso, boleto adulterado, loja que não entrega ou imitação de banco e governo.</p>
+      <p>O Bizu não abriu a página. <strong>Não digite senhas, dados de cartão nem faça Pix</strong> por um link que chegou por SMS, WhatsApp ou anúncio.</p>
+      <div class="scam-actions">
+        <button id="scam-leave" class="primary">Voltar para a segurança</button>
+      </div>
+      <details>
+        <summary>Mais opções</summary>
+        <p>Tem certeza de que o site é legítimo? Você pode avisar que foi um engano ou abrir a página mesmo assim (só desta vez, até fechar o Bizu).</p>
+        <div class="scam-actions">
+          <button id="scam-report">Avisar que é engano</button>
+          <button id="scam-proceed" class="danger">Abrir mesmo assim</button>
+        </div>
+      </details>
+    </div>
+  </main>
   <script src="ui.js"></script>
+  <script src="ui-panels.js"></script>
+  <script src="ui-pages.js"></script>
 </body>
 </html>

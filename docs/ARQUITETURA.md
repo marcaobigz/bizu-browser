@@ -8,6 +8,9 @@ O Bizu é um app [Electron](https://www.electronjs.org/). O Electron junta o Chr
 │  tabs/            TabManager: cria, fecha e posiciona as abas                         │
 │  shield/          Shield: bloqueio de anúncios na sessão de rede                      │
 │  memory/          calcula os MB de cada aba a partir de app.getAppMetrics()           │
+│  history/ bookmarks/ downloads/   histórico, favoritos e downloads (JSON no disco)    │
+│  translate/       tradução offline (Bergamot) num processo separado                   │
+│  menus/ prefs/ storage/   menus de contexto, ajustes e gravação de arquivos           │
 └───────────────┬───────────────────────────────────────────────┬───────────────────────┘
                 │ IPC (mensagens)                               │ cria e controla
 ┌───────────────▼──────────────┐              ┌─────────────────▼─────────────────┐
@@ -24,7 +27,7 @@ O Bizu é um app [Electron](https://www.electronjs.org/). O Electron junta o Chr
 3. O `main.ts` confere se a mensagem veio mesmo da interface e chama `TabManager.navigate()`.
 4. `normalizeInput()` transforma o texto em URL (ou em busca) e a aba carrega a página.
 5. Cada requisição da página passa pelo `Shield`, que bloqueia anúncios antes de saírem do computador.
-6. A cada 2 segundos o processo principal envia `stats:update` com a memória de cada aba e o número de bloqueios.
+6. A cada 2 segundos (menos quando a janela está minimizada) o processo principal envia `stats:update` com a memória de cada aba e o número de bloqueios.
 
 ## Por que cada aba é uma WebContentsView
 
@@ -37,7 +40,42 @@ Cada aba roda no seu próprio processo do Chromium. Isso deixa medir a memória 
 - A aba ativa e abas tocando som nunca dormem.
 - Dormir = guardar endereço, título e uma miniatura e fechar o processo (`TabManager.sleep()`). Clicar na aba cria um processo novo e recarrega o endereço. O histórico de voltar/avançar daquela aba se perde.
 - As preferências ficam em `memory-settings.json`, na pasta de dados do app. `memory/settings.ts` confere os valores e calcula as regras do Modo PC fraco (dormir em 5 minutos, limite de 1,5 GB, sem miniaturas). Em computadores com até 4 GB o modo já começa ligado.
-- O painel de memória é parte da interface. Quando ele abre, o `TabManager` encolhe as páginas (`setSidePanelWidth`) para o painel caber à direita, porque a página fica por cima da interface.
+- O painel de memória é parte da interface (veja "Barra lateral" abaixo).
+
+## Barra lateral, painéis e layout
+
+- A interface tem uma barra lateral fina (`#rail`) com um ícone por função: abas, favoritos, histórico, downloads, memória, economia, escudo e ajustes. Cada ícone abre só o seu painel.
+- A página fica **por cima** da interface. Por isso a interface calcula quanto espaço as barras ocupam (em cima e à esquerda) e manda para o processo principal (`layout:set`). `tabs/layout.ts` confere os números e calcula onde a página fica.
+- A interface ficou dividida em três scripts sem import/export: `ui.ts` (abas, barra de endereço, layout), `ui-panels.ts` (painéis) e `ui-pages.ts` (nova aba, página de erro, aviso de golpe).
+- Nova aba, página de erro e aviso de golpe são desenhados pela interface. Nesses casos o `TabManager` esconde a página da aba.
+
+## Ferramentas de abas
+
+- `tabs/tab-order.ts` (lógica pura): ordem das abas (fixadas primeiro, grupos juntos), abas repetidas, Ctrl+Tab, Ctrl+1..9, lista das últimas 25 abas fechadas, grupos (nome e cor).
+- Grupo recolhido: as abas dele dormem e somem da faixa. Clique no nome abre de novo.
+- Abas fixadas nunca dormem.
+- Abas verticais: opção nos Ajustes. A faixa de abas vai para a esquerda.
+- Ao fechar, `session.json` guarda as abas, grupos e qual estava ativa (`tabs/session.ts` confere o arquivo). Ao abrir, as abas voltam dormindo; só a ativa carrega.
+
+## Histórico, favoritos e downloads
+
+- Cada um tem uma parte pura com teste (`history.ts`, `bookmarks.ts`, `downloads.ts`) e um "store" que grava um JSON na pasta de dados. `storage/json-file.ts` grava num arquivo temporário e troca de nome, para não corromper o arquivo se o PC desligar no meio.
+- O histórico junta visitas à mesma página em menos de 30 minutos e guarda até 90 dias. A nova aba mostra os sites mais visitados a partir dele.
+- Favoritos podem ser importados do Chrome ou do Edge (lê o arquivo `Bookmarks` do perfil padrão, só leitura).
+- Downloads: o `DownloadManager` escuta `will-download`, salva na pasta Downloads com nome único (`foto (2).jpg`) e mostra o progresso no painel e no ícone da barra de tarefas.
+
+## Tradução offline
+
+- Usa o [Bergamot](https://browser.mt/) (`@browsermt/bergamot-translator`, MPL-2.0), o mesmo motor do tradutor do Firefox. Roda no computador: o texto **não sai** para nenhum servidor.
+- `translate/languages.ts` (pura): idiomas suportados (inglês, espanhol, francês, alemão e italiano → português), endereço, tamanho e sha256 de cada modelo, e a detecção simples do idioma da página.
+- `translate/translator-host.ts` abre um processo separado (`utilityProcess`) só quando alguém pede tradução e fecha depois de 1 minuto parado. Assim o motor não gasta RAM quando ninguém usa.
+- `translate/translator-process.mjs` baixa o modelo na primeira vez (cerca de 20 MB por idioma), confere o sha256 e guarda em `translation-models/`. Idiomas sem modelo direto para o português passam pelo inglês.
+- `translate/page-translate.ts` lê os textos da página num mundo isolado, manda para o tradutor em blocos e troca só o texto (nunca HTML). "Mostrar original" desfaz.
+
+## Ajustes e Google
+
+- `prefs/browser-settings.ts`: buscador (DuckDuckGo, Google, Bing, Brave), restaurar abas, abas verticais, perguntar onde salvar, oferecer tradução. Grava em `browser-settings.json`.
+- O Google recusa login em navegadores que se identificam como Electron. `tabs/user-agent.ts` tira "Electron" e "Bizu" do user agent; assim o Bizu se apresenta como um Chromium comum.
 
 ## Relatório de economia
 
@@ -65,6 +103,14 @@ Cada aba roda no seu próprio processo do Chromium. Isso deixa medir a memória 
 | `src/main/tabs/tab-manager.ts` | Abas: criar, fechar, ativar, navegar |
 | `src/main/tabs/url.ts` | Converte o que foi digitado em URL ou busca |
 | `src/main/tabs/web-preferences.ts` | Configuração de segurança das páginas |
+| `src/main/tabs/tab-order.ts` | Ordem, grupos, abas fechadas, atalhos de abas |
+| `src/main/tabs/session.ts` | Confere a sessão salva (restaurar abas) |
+| `src/main/history/` | Histórico |
+| `src/main/bookmarks/` | Favoritos e importação do Chrome/Edge |
+| `src/main/downloads/` | Downloads |
+| `src/main/translate/` | Tradução offline |
+| `src/main/menus/context-menu.ts` | Menus do botão direito (página, aba, grupo) |
+| `src/main/prefs/browser-settings.ts` | Ajustes gerais e buscadores |
 | `src/main/shield/shield.ts` | Escudo de anúncios e pausa por site |
 | `src/main/shield/scam-list.ts` | Lê a lista de golpes e confere endereços |
 | `src/main/shield/scam-guard.ts` | Baixa a lista de golpes e decide se mostra o aviso |

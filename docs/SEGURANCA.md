@@ -32,6 +32,14 @@ Além disso:
 - `window.open` e links com `target=_blank` viram uma aba nova controlada pelo `TabManager`.
 - A interface tem uma Content Security Policy que só permite scripts do próprio app.
 
+## Tradução, ícones e downloads
+
+- A tradução roda scripts num **mundo isolado** (id 1201), separado do JavaScript do site. O texto traduzido é colocado com `textContent`, nunca como HTML, então uma tradução não consegue injetar código na página.
+- Os modelos de tradução têm endereço e sha256 fixos no código (`translate/languages.ts`). Um arquivo baixado que não bate com o sha256 é apagado e não é usado.
+- O motor de tradução roda num `utilityProcess` separado, sem acesso à interface.
+- Os ícones dos sites (favicons) são baixados pelo processo principal e entregues à interface como `data:` (até 64 KB, só tipos de imagem). Assim a CSP da interface continua sem permitir imagens de fora.
+- Downloads vão para a pasta Downloads com nome limpo (`safeFileName`), sem caminhos.
+
 ## Se você precisa mudar alguma dessas regras
 
 Abra uma issue explicando o motivo **antes** de programar. PRs que afrouxam estas regras sem discussão não entram.
