@@ -7,6 +7,10 @@ updates:
     groups:
       electron:
         patterns: ["electron"]
+    ignore:
+      # Os tipos do Node acompanham a versão do Node que usamos (22).
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     open-pull-requests-limit: 5
   - package-ecosystem: github-actions
     directory: /
