@@ -96,7 +96,11 @@ export function applyScript(start: number, translated: string[]): string {
       const lead = /^\\s/.test(original) ? ' ' : '';
       const tail = /\\s$/.test(original) ? ' ' : '';
       // Se o tradutor "engoliu" este pedaço, fica o original.
-      if (texts[i].trim()) node.nodeValue = lead + texts[i].trim() + tail;
+      // Às vezes o tradutor gruda o fim de uma frase no começo da outra
+      // ("famíliaAlguns"). Se o original não tinha isso, separamos.
+      let text = texts[i].trim();
+      if (!/\\p{Ll}\\p{Lu}/u.test(original)) text = text.replace(/(\\p{Ll})(\\p{Lu})/gu, '$1 $2');
+      if (text) node.nodeValue = lead + text + tail;
     });
   });
   return true;
