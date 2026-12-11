@@ -50,6 +50,8 @@ npm install
 npm start
 ```
 
+> **Windows:** se o PowerShell mostrar um erro dizendo que a execução de scripts foi desabilitada, use `npm.cmd install` e `npm.cmd start`, ou rode uma vez `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` e abra o terminal de novo. Isso libera scripts como o do npm só para o seu usuário.
+
 Outros comandos:
 
 ```bash
