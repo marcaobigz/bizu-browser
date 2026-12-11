@@ -69,6 +69,9 @@ interface BizuApi {
   leaveScam(id: number): void;
   openScamAnyway(id: number): void;
   reportScamMistake(): void;
+  reportScamSite(): void;
+  sendScamReport(form: { tipo: string; canal: string; descricao: string }): void;
+  onScamReportResult(callback: (result: { ok: boolean; message: string }) => void): void;
   setPanelOpen(open: boolean): void;
   copySavings(): void;
   resetSavings(): void;

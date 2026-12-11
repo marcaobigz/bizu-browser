@@ -104,6 +104,40 @@
       <h3>Escudo</h3>
       <label class="check"><input id="set-annoyances" type="checkbox" /> Bloquear avisos de cookies e irritações</label>
       <p class="hint">Esconde as janelas de "aceite os cookies", convites de newsletter e faixas de "baixe o app". Se algum site quebrar, desligue aqui.</p>
+      <button id="report-scam" class="report-scam" aria-expanded="false">🚨 Denunciar este site como golpe</button>
+      <form id="report-form" class="report-form" hidden>
+        <p>Site: <code id="report-domain"></code></p>
+        <label>Tipo de golpe
+          <select id="report-type">
+            <option>Pix falso</option>
+            <option>Boleto falso ou adulterado</option>
+            <option>Banco ou carteira digital falsa</option>
+            <option>Loja falsa (não entrega)</option>
+            <option>Entrega / "taxa dos Correios"</option>
+            <option>Órgão do governo falso (CPF, multa, benefício)</option>
+            <option>Investimento ou renda fácil</option>
+            <option>Vaga de emprego falsa</option>
+            <option>Outro</option>
+          </select>
+        </label>
+        <label>Onde você recebeu o link?
+          <select id="report-channel">
+            <option>SMS</option>
+            <option>WhatsApp ou Telegram</option>
+            <option>E-mail</option>
+            <option>Anúncio em rede social</option>
+            <option>Resultado de busca (Google, Bing...)</option>
+            <option>Outro</option>
+          </select>
+        </label>
+        <label>Como é o golpe? (opcional)
+          <textarea id="report-text" maxlength="1000" rows="3" placeholder="Ex.: finge ser o banco e pede para fazer um Pix"></textarea>
+        </label>
+        <p class="hint">⚠️ Não escreva seu nome, CPF, telefone ou dados do cartão: a denúncia fica pública.</p>
+        <button id="report-send" type="submit" class="primary">Enviar denúncia anônima</button>
+        <p id="report-status" class="hint" role="status"></p>
+        <p class="hint">Vai só o domínio do site (nunca o link inteiro) e o que você escreveu, sem seu nome nem conta. Uma pessoa confere antes de o site entrar na lista. Tem conta no GitHub? <a href="#" id="report-github">Denuncie por lá</a>.</p>
+      </form>
     </section>
   </aside>
   <script src="ui.js"></script>

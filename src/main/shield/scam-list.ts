@@ -16,6 +16,72 @@ export const SCAM_LIST_URL = 'https://raw.githubusercontent.com/marcaobigz/bizu-
 export const SCAM_REPORT_URL = 'https://github.com/marcaobigz/bizu-golpes-br/issues/new?template=remover-site.yml';
 
 /**
+ * Receptor de denúncias anônimas (Cloudflare Worker do bizu-golpes-br,
+ * pasta denuncias/). Se ficar vazio, o Bizu só oferece denunciar pelo GitHub.
+ */
+export const SCAM_REPORT_ENDPOINT = 'https://bizu-denuncias.pressao-mundial-loggi.workers.dev/denuncia';
+
+/** Tamanho máximo do texto livre da denúncia (o Worker corta no mesmo ponto). */
+export const SCAM_REPORT_MAX_TEXT = 1000;
+
+export interface ScamReport {
+  /** Só o domínio da página, nunca o link inteiro. */
+  endereco: string;
+  tipo: string;
+  canal: string;
+  descricao: string;
+}
+
+/**
+ * Monta a denúncia anônima a partir da página e do que a pessoa escolheu
+ * no formulário. Devolve null se a página não for um site ou se os campos
+ * vierem com tipos errados (a mensagem veio da interface, mas conferimos).
+ */
+export function buildScamReport(pageUrl: string, form: unknown): ScamReport | null {
+  const host = reportableHost(pageUrl);
+  if (!host || typeof form !== 'object' || form === null) return null;
+  const { tipo, canal, descricao } = form as Record<string, unknown>;
+  if (typeof tipo !== 'string' || typeof canal !== 'string' || typeof descricao !== 'string') return null;
+  return {
+    endereco: host,
+    tipo: tipo.slice(0, 100),
+    canal: canal.slice(0, 100),
+    descricao: descricao.trim().slice(0, SCAM_REPORT_MAX_TEXT),
+  };
+}
+
+/** O domínio de uma página que dá para denunciar (sem www.), ou null. */
+function reportableHost(pageUrl: string): string | null {
+  try {
+    const parsed = new URL(pageUrl);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    const host = parsed.hostname.toLowerCase().replace(/\.$/, '').replace(/^www\./, '');
+    return host.includes('.') ? host : null; // localhost e afins não
+  } catch {
+    return null;
+  }
+}
+
+/** Formulário de denúncia de golpe (issue form do repositório da lista). */
+export const SCAM_NEW_REPORT_URL = 'https://github.com/marcaobigz/bizu-golpes-br/issues/new';
+
+/**
+ * Endereço do formulário de denúncia já preenchido com o site da página.
+ *
+ * Privacidade: vai só o domínio, nunca o caminho nem os parâmetros do link
+ * (que podem ter código de rastreio, CPF, e-mail...). Os pontos viram "[.]"
+ * para ninguém clicar sem querer na issue. Nada é enviado até a pessoa
+ * conferir e confirmar no GitHub. Devolve null se a página não for http(s).
+ */
+export function scamReportUrl(pageUrl: string): string | null {
+  const host = reportableHost(pageUrl);
+  if (!host) return null;
+  const defanged = host.replace(/\./g, '[.]');
+  const query = new URLSearchParams({ template: 'denunciar-golpe.yml', title: `[golpe] ${defanged}`, endereco: defanged });
+  return `${SCAM_NEW_REPORT_URL}?${query.toString()}`;
+}
+
+/**
  * Sempre bloqueado, mesmo sem internet: serve para testar o aviso.
  * ".invalid" é reservado e nunca existe na internet (RFC 2606).
  */

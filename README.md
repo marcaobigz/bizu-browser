@@ -40,6 +40,7 @@
 | Modo PC fraco | ✅ Funciona |
 | Relatório de economia (com botão de compartilhar) | ✅ Funciona |
 | Aviso de site de golpe (lista Bizu Golpes BR) | ✅ Funciona |
+| Botão para denunciar um site como golpe | ✅ Funciona |
 | Favoritos, histórico e downloads | 🗓️ Planejado |
 
 ## Como rodar

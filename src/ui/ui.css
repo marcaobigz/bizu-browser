@@ -203,3 +203,15 @@ body.panel-open #scam-warning { right: var(--panel-width); }
 .scam-actions button.danger { color: var(--danger); }
 .scam-box details { margin-top: 24px; color: var(--muted); }
 .scam-box summary { cursor: pointer; }
+#panel .report-scam { width: 100%; height: 32px; margin-top: 12px; background: var(--bg-tab); color: var(--danger); }
+.report-form { margin-top: 10px; padding: 10px; border-radius: 6px; background: var(--bg-tab); }
+.report-form[hidden] { display: none; }
+.report-form p { margin: 0 0 8px; }
+.report-form label { display: block; margin-bottom: 8px; }
+.report-form select, .report-form textarea {
+  display: block; width: 100%; margin-top: 4px; padding: 4px 6px; border: 0; border-radius: 4px;
+  background: var(--bg-input); color: var(--text); font: inherit; user-select: text;
+}
+.report-form textarea { resize: vertical; }
+.report-form button.primary { width: 100%; height: 32px; background: var(--danger); color: #fff; font-weight: 600; }
+.report-form a { color: var(--accent); }

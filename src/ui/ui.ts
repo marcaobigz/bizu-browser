@@ -32,6 +32,14 @@ const savingsResetEl = document.getElementById('savings-reset') as HTMLButtonEle
 
 const scamWarningEl = document.getElementById('scam-warning') as HTMLElement;
 const scamDomainEl = document.getElementById('scam-domain') as HTMLParagraphElement;
+const reportScamEl = document.getElementById('report-scam') as HTMLButtonElement;
+const reportFormEl = document.getElementById('report-form') as HTMLFormElement;
+const reportDomainEl = document.getElementById('report-domain') as HTMLElement;
+const reportTypeEl = document.getElementById('report-type') as HTMLSelectElement;
+const reportChannelEl = document.getElementById('report-channel') as HTMLSelectElement;
+const reportTextEl = document.getElementById('report-text') as HTMLTextAreaElement;
+const reportSendEl = document.getElementById('report-send') as HTMLButtonElement;
+const reportStatusEl = document.getElementById('report-status') as HTMLParagraphElement;
 
 /** Abas com mais memória que isto (em MB) aparecem em destaque. */
 const HIGH_MEMORY_MB = 500;
@@ -89,6 +97,15 @@ function renderTabs(): void {
 function renderToolbar(): void {
   const active = currentTabs.find((t) => t.active);
   backEl.disabled = !active?.canGoBack;
+  // Só dá para denunciar um site de verdade (não a página em branco).
+  const site = siteOf(active?.url ?? '');
+  reportScamEl.disabled = site === null;
+  if (site === null) setReportFormOpen(false);
+  else if (reportDomainEl.textContent !== site) {
+    // Trocou de site com o formulário aberto: o domínio acompanha e o aviso antigo some.
+    reportDomainEl.textContent = site;
+    reportStatusEl.textContent = '';
+  }
   forwardEl.disabled = !active?.canGoForward;
   if (active && document.activeElement !== addressEl) {
     addressEl.value = active.url === 'about:blank' ? '' : active.url;
@@ -311,6 +328,40 @@ document.getElementById('scam-leave')!.addEventListener('click', () => {
   if (id !== undefined) api.leaveScam(id);
 });
 document.getElementById('scam-report')!.addEventListener('click', () => api.reportScamMistake());
+// --- Denúncia de golpe (sem conta) --------------------------------------
+
+/** Domínio da página (sem www.) ou null se não for um site. */
+function siteOf(url: string): string | null {
+  try {
+    const parsed = new URL(url);
+    return /^https?:$/.test(parsed.protocol) ? parsed.hostname.replace(/^www\./, '') : null;
+  } catch {
+    return null;
+  }
+}
+
+function setReportFormOpen(open: boolean): void {
+  reportFormEl.hidden = !open;
+  reportScamEl.setAttribute('aria-expanded', String(open));
+  if (open) reportStatusEl.textContent = '';
+}
+
+reportScamEl.addEventListener('click', () => setReportFormOpen(reportFormEl.hidden));
+reportFormEl.addEventListener('submit', (event) => {
+  event.preventDefault();
+  reportSendEl.disabled = true;
+  reportStatusEl.textContent = 'Enviando…';
+  api.sendScamReport({ tipo: reportTypeEl.value, canal: reportChannelEl.value, descricao: reportTextEl.value });
+});
+api.onScamReportResult(({ ok, message }) => {
+  reportSendEl.disabled = false;
+  reportStatusEl.textContent = (ok ? '✅ ' : '⚠️ ') + message;
+  if (ok) reportTextEl.value = '';
+});
+document.getElementById('report-github')!.addEventListener('click', (event) => {
+  event.preventDefault();
+  api.reportScamSite();
+});
 document.getElementById('scam-proceed')!.addEventListener('click', () => {
   const id = activeTabId();
   if (id !== undefined) api.openScamAnyway(id);
