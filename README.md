@@ -41,7 +41,12 @@
 | Relatório de economia (com botão de compartilhar) | ✅ Funciona |
 | Aviso de site de golpe (lista Bizu Golpes BR) | ✅ Funciona |
 | Botão para denunciar um site como golpe | ✅ Funciona |
-| Favoritos, histórico e downloads | 🗓️ Planejado |
+| Favoritos (com importação do Chrome/Edge), histórico e downloads | ✅ Funciona |
+| Grupos de abas, abas fixadas, abas verticais, buscar nas abas | ✅ Funciona |
+| Restaurar abas ao abrir e reabrir aba fechada | ✅ Funciona |
+| Tradução de páginas offline (inglês, espanhol, francês, alemão, italiano → português) | ✅ Funciona |
+| Escolher o buscador (DuckDuckGo, Google, Bing, Brave) | ✅ Funciona |
+| Login nos sites do Google | 🧪 Em teste |
 
 ## Como rodar
 
@@ -70,10 +75,19 @@ Na primeira vez que abre, o escudo baixa as listas de bloqueio. Depois elas fica
 | Atalho | Ação |
 | --- | --- |
 | `Ctrl+T` | Nova aba |
+| `Ctrl+Shift+T` | Reabrir a última aba fechada |
 | `Ctrl+W` | Fechar aba |
+| `Ctrl+Tab` / `Ctrl+Shift+Tab` | Próxima / anterior aba |
+| `Ctrl+1` a `Ctrl+9` | Ir para a aba 1 a 8 (9 = última) |
+| `Ctrl+Shift+A` | Buscar nas abas |
 | `Ctrl+L` | Ir para a barra de endereço |
 | `Ctrl+R` ou `F5` | Recarregar |
 | `Alt+←` / `Alt+→` | Voltar / avançar |
+| `Ctrl+F` | Procurar na página |
+| `Ctrl+D` | Favoritar |
+| `Ctrl+H` / `Ctrl+J` | Histórico / downloads |
+| `Ctrl+Shift+Y` | Traduzir a página |
+| `Ctrl` `+` / `-` / `0` | Zoom |
 | Botão do meio do mouse na aba | Fechar aba |
 
 ## Quer ajudar?
@@ -95,6 +109,9 @@ src/
     shield/        escudo (bloqueio de anúncios)
     memory/        painel de memória, abas adormecidas e Modo PC fraco
     savings/       relatório de economia
+    history/ bookmarks/ downloads/   histórico, favoritos e downloads
+    translate/     tradução offline (Bergamot)
+    menus/ prefs/ storage/           menus, ajustes e gravação de arquivos
   preload/         ponte segura entre a interface e o processo principal
   ui/              interface do navegador (HTML, CSS e TypeScript)
 test/              testes automatizados
