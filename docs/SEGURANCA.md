@@ -13,7 +13,16 @@ Definidas em `src/main/tabs/web-preferences.ts` e verificadas pelo teste `test/w
 | `nodeIntegration` | `false` | A página não tem acesso ao Node.js (arquivos, comandos) |
 | `webviewTag` | `false` | A página não pode criar `<webview>` |
 | `webSecurity` | `true` | Mantém a política de mesma origem |
-| `preload` | nenhum | A API `window.bizu` existe só na interface |
+| `preload` | só os do escudo | A API `window.bizu` existe só na interface (veja abaixo) |
+
+### Os preloads do escudo
+
+As páginas recebem dois preloads pequenos, registrados na sessão pelo escudo, e nada além deles:
+
+- o do Ghostery (`@ghostery/adblocker-electron-preload`), que pede o CSS que esconde anúncios;
+- o nosso, `src/preload/shield-preload.ts`, que pede os scriptlets e os roda antes dos scripts do site. Sem isso o YouTube lê os anúncios antes de o bloqueio chegar.
+
+Os dois rodam num mundo isolado, dentro da sandbox, sem Node e sem `contextBridge.exposeInMainWorld`: o site não ganha nenhuma função nova. Cada um usa só o seu canal de IPC, que devolve regras das listas públicas de bloqueio e confere o tipo dos argumentos (o nosso também confere se quem pediu é a página principal da aba).
 
 Além disso:
 
