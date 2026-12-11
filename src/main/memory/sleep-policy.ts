@@ -31,6 +31,13 @@ export interface SleepRules {
   totalMb: number;
 }
 
+/**
+ * Pelo limite de RAM, uma aba usada há menos que isto não dorme.
+ * Sem esse respiro, quem alterna entre poucas abas pesadas veria cada aba
+ * recarregar toda vez que voltasse a ela (parece lentidão e travamento).
+ */
+export const LIMIT_GRACE_MINUTES = 2;
+
 /** Devolve os ids das abas que devem dormir agora. */
 export function pickTabsToSleep(tabs: SleepCandidate[], rules: SleepRules, now: number): number[] {
   const canSleep = tabs.filter((t) => !t.active && !t.sleeping && !t.audible);
@@ -50,8 +57,9 @@ export function pickTabsToSleep(tabs: SleepCandidate[], rules: SleepRules, now: 
     let total = rules.totalMb;
     for (const tab of canSleep) if (chosen.has(tab.id)) total -= tab.memoryMb ?? 0;
 
+    const graceMs = LIMIT_GRACE_MINUTES * 60_000;
     const oldestFirst = canSleep
-      .filter((t) => !chosen.has(t.id))
+      .filter((t) => !chosen.has(t.id) && now - t.lastActiveAt >= graceMs)
       .sort((a, b) => a.lastActiveAt - b.lastActiveAt);
     for (const tab of oldestFirst) {
       if (total <= rules.ramLimitMb) break;

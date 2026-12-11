@@ -44,3 +44,9 @@ test('as abas que já vão dormir por tempo contam na conta do limite', () => {
   // A aba 1 dorme por tempo: 1200 - 500 = 700, abaixo de 800. A aba 2 não precisa dormir.
   assert.deepEqual(pickTabsToSleep(tabs, { sleepAfterMinutes: 30, ramLimitMb: 800, totalMb: 1200 }, NOW), [1]);
 });
+
+test('pelo limite, abas usadas há pouco (menos de 2 minutos) continuam acordadas', () => {
+  const tabs = [tab(1, 1, { memoryMb: 600 }), tab(2, 0.5, { memoryMb: 600 }), tab(3, 10, { memoryMb: 100 })];
+  // Mesmo bem acima do limite, só a aba 3 (parada há 10 minutos) pode dormir.
+  assert.deepEqual(pickTabsToSleep(tabs, { sleepAfterMinutes: null, ramLimitMb: 1024, totalMb: 2500 }, NOW), [3]);
+});
