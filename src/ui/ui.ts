@@ -20,6 +20,7 @@ const setSleepEl = document.getElementById('set-sleep') as HTMLSelectElement;
 const setLimitEl = document.getElementById('set-limit') as HTMLSelectElement;
 const setLowEndEl = document.getElementById('set-lowend') as HTMLInputElement;
 const lowEndHintEl = document.getElementById('lowend-hint') as HTMLParagraphElement;
+const setAnnoyancesEl = document.getElementById('set-annoyances') as HTMLInputElement;
 
 /** Abas com mais memória que isto (em MB) aparecem em destaque. */
 const HIGH_MEMORY_MB = 500;
@@ -183,6 +184,7 @@ function renderSettings(): void {
   setSleepEl.value = settings.sleepAfterMinutes === null ? 'never' : String(settings.sleepAfterMinutes);
   setLimitEl.value = settings.ramLimitMb === null ? 'none' : String(settings.ramLimitMb);
   setLowEndEl.checked = settings.lowEndMode;
+  setAnnoyancesEl.checked = lastSettings.shield.blockAnnoyances;
 
   const gb = machineMemoryGb.toLocaleString('pt-BR');
   if (settings.lowEndMode) {
@@ -224,6 +226,7 @@ setLimitEl.addEventListener('change', () => {
   api.setSettings({ ramLimitMb: setLimitEl.value === 'none' ? null : Number(setLimitEl.value) });
 });
 setLowEndEl.addEventListener('change', () => api.setSettings({ lowEndMode: setLowEndEl.checked }));
+setAnnoyancesEl.addEventListener('change', () => api.setShieldSettings({ blockAnnoyances: setAnnoyancesEl.checked }));
 
 api.onFocusAddress(() => {
   addressEl.focus();

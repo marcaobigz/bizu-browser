@@ -33,6 +33,7 @@ Planejado para as próximas versões: limite de RAM, abas que adormecem sozinhas
 | Abas, barra de endereço, voltar/avançar/recarregar | ✅ Funciona |
 | Escudo: bloqueio de anúncios e rastreadores | ✅ Funciona |
 | Desligar o escudo em um site | ✅ Funciona |
+| Bloquear avisos de cookies e irritações (liga e desliga no painel) | ✅ Funciona |
 | Memória por aba e total | ✅ Funciona |
 | Abas adormecidas e limite de RAM | 🚧 Em breve |
 | Modo PC fraco | 🗓️ Planejado |
