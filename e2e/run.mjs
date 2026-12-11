@@ -179,6 +179,18 @@ const blockedOnPage = async (ui) => Number(await ui.textContent('#shield-count')
 
 // --- Cenários ----------------------------------------------------------------
 
+/** Procura um aviso de cookies visível (OneTrust, LGPD, "consent"...). Devolve o seletor ou null. */
+const COOKIE_BANNER_CHECK = `(() => {
+  for (const el of document.querySelectorAll('[id*="cookie" i], [class*="cookie" i], [id*="consent" i], [class*="consent" i], [id*="lgpd" i], [class*="lgpd" i], #onetrust-banner-sdk')) {
+    const r = el.getBoundingClientRect();
+    const st = getComputedStyle(el);
+    if (r.width > 200 && r.height > 40 && st.display !== 'none' && st.visibility !== 'hidden' && st.opacity !== '0') {
+      return el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (typeof el.className === 'string' && el.className ? '.' + el.className.trim().split(/\\s+/)[0] : '');
+    }
+  }
+  return null;
+})()`;
+
 async function youtube(app, ui) {
   const check = `(async () => {
     const text = document.body ? document.body.innerText : '';
@@ -232,7 +244,9 @@ async function newsSites(app, ui) {
     // Rola a página como uma pessoa lendo, para pegar engasgos ao rolar.
     await inActiveTab(app, `(async () => { for (let i = 0; i < 10; i++) { window.scrollBy(0, 600); await new Promise(r => setTimeout(r, 300)); } })()`).catch(() => {});
     const lag = await readLag(app, ui);
-    const details = { ...load, ...lag, cpuPrincipalMs: (await cpuMs(app)) - cpu0, bloqueados: await blockedOnPage(ui), memoria: await memory(app) };
+    // Só informação (não reprova): sobrou algum aviso de cookies visível na tela?
+    const cookieBanner = await inActiveTab(app, COOKIE_BANNER_CHECK).catch(() => null);
+    const details = { ...load, ...lag, avisoDeCookies: cookieBanner, cpuPrincipalMs: (await cpuMs(app)) - cpu0, bloqueados: await blockedOnPage(ui), memoria: await memory(app) };
     await screenshot(app, new URL(url).hostname);
     if (!load.loaded) record(name, 'aviso', { ...details, motivo: 'não terminou de carregar em 45 s' });
     else if (lag.mainLag.maxMs > 500) record(name, 'falha', { ...details, motivo: 'processo principal travou mais de 0,5 s' });

@@ -4,6 +4,8 @@ import path from 'node:path';
 import { TabManager, type TabState } from './tabs/tab-manager';
 import { Shield } from './shield/shield';
 import { siteFromUrl } from './shield/site-list';
+import { listSetFor, normalizeShieldSettings } from './shield/shield-settings';
+import { loadShieldSettings, saveShieldSettings } from './shield/shield-settings-store';
 import { memoryByTab, totalMemoryMb } from './memory/memory';
 import { pickTabsToSleep } from './memory/sleep-policy';
 import { effectiveRules, isLowEndMachine, normalizeSettings } from './memory/settings';
@@ -22,6 +24,7 @@ const PANEL_WIDTH = 320;
 const SLEEP_CHECK_MS = 10_000;
 
 let settings = loadSettings();
+let shieldSettings = loadShieldSettings();
 
 function createWindow(): void {
   uiWindow = new BrowserWindow({
@@ -91,6 +94,19 @@ function registerIpc(): void {
       tabs?.reload();
     }
     scheduleStats();
+  });
+  on('shield:set', (changes) => {
+    // normalizeShieldSettings só aceita true/false; o resto é ignorado.
+    const next = normalizeShieldSettings(changes, shieldSettings);
+    if (next.blockAnnoyances === shieldSettings.blockAnnoyances) return;
+    shieldSettings = next;
+    saveShieldSettings(shieldSettings);
+    sendSettings();
+    shield
+      .useLists(listSetFor(shieldSettings))
+      // Recarrega a aba para o aviso de cookies sumir (ou voltar) na hora.
+      .then(() => tabs?.reload())
+      .catch((error) => console.error('[escudo] não foi possível trocar as listas:', error));
   });
 }
 
@@ -181,6 +197,7 @@ function sendSettings(): void {
   const totalBytes = os.totalmem();
   uiWindow.webContents.send('settings:update', {
     settings,
+    shield: shieldSettings,
     effective: effectiveRules(settings),
     machineMemoryGb: Math.round((totalBytes / 1024 ** 3) * 10) / 10,
     lowEndSuggested: isLowEndMachine(totalBytes),
@@ -202,7 +219,7 @@ app.whenReady().then(async () => {
   setInterval(sendStats, 2000);
 
   try {
-    await shield.enable(session.defaultSession);
+    await shield.enable(session.defaultSession, listSetFor(shieldSettings));
   } catch (error) {
     // Sem internet na primeira execução as listas não baixam; o navegador abre mesmo assim.
     console.error('[escudo] não foi possível carregar as listas de bloqueio:', error);

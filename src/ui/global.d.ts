@@ -30,8 +30,14 @@ interface MemorySettings {
   lowEndMode: boolean;
 }
 
+interface ShieldSettings {
+  /** Bloquear avisos de cookies e outras irritações. */
+  blockAnnoyances: boolean;
+}
+
 interface SettingsInfo {
   settings: MemorySettings;
+  shield: ShieldSettings;
   effective: { sleepAfterMinutes: number | null; ramLimitMb: number | null; thumbnails: boolean };
   machineMemoryGb: number;
   lowEndSuggested: boolean;
@@ -49,6 +55,7 @@ interface BizuApi {
   sleepTab(id: number): void;
   setPanelOpen(open: boolean): void;
   setSettings(changes: Partial<MemorySettings>): void;
+  setShieldSettings(changes: Partial<ShieldSettings>): void;
   onSettings(callback: (info: SettingsInfo) => void): void;
   onTabs(callback: (tabs: TabState[]) => void): void;
   onStats(callback: (stats: Stats) => void): void;

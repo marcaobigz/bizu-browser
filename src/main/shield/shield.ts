@@ -3,6 +3,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { ElectronBlocker, Request } from '@ghostery/adblocker-electron';
 import { siteFromUrl } from './site-list';
+import { cacheFileFor, type ListSet } from './shield-settings';
 
 /**
  * Escudo: bloqueio nativo de anúncios e rastreadores.
@@ -19,28 +20,57 @@ export class Shield {
 
   constructor(private readonly onBlocked: () => void) {}
 
-  async enable(session: Session): Promise<void> {
-    const cachePath = path.join(app.getPath('userData'), 'shield-engine.bin');
+  private session: Session | null = null;
+  /** Conta as trocas de listas, para ignorar uma troca que ficou velha. */
+  private loadCount = 0;
+
+  async enable(session: Session, listSet: ListSet): Promise<void> {
+    this.session = session;
+    this.injectScriptletsEarly(session);
+    await this.useLists(listSet);
+  }
+
+  /**
+   * Troca o conjunto de listas (por exemplo, ao ligar ou desligar o bloqueio
+   * de avisos de cookies). Enquanto as listas novas carregam, as antigas
+   * continuam bloqueando: a página nunca fica sem escudo.
+   */
+  async useLists(listSet: ListSet): Promise<void> {
+    const session = this.session;
+    if (!session) return;
+    const myLoad = ++this.loadCount;
 
     // As listas vêm prontas e compiladas do CDN do Ghostery e ficam em cache no disco.
-    this.blocker = await ElectronBlocker.fromPrebuiltAdsAndTracking((url) => net.fetch(url), {
-      path: cachePath,
+    const fetchImpl = (url: string) => net.fetch(url);
+    const caching = {
+      path: path.join(app.getPath('userData'), cacheFileFor(listSet)),
       read: fs.readFile,
       write: fs.writeFile,
-    });
+    };
+    const blocker =
+      listSet === 'full'
+        ? await ElectronBlocker.fromPrebuiltFull(fetchImpl, caching)
+        : await ElectronBlocker.fromPrebuiltAdsAndTracking(fetchImpl, caching);
 
-    this.blocker.on('request-blocked', (request) => {
+    // A pessoa clicou de novo enquanto carregava: vale só o último clique.
+    if (myLoad !== this.loadCount) return;
+
+    blocker.on('request-blocked', (request) => {
       this.blockedTotal += 1;
       // No Electron, tabId é o id do webContents que fez a requisição.
       const count = this.blockedByWebContents.get(request.tabId) ?? 0;
       this.blockedByWebContents.set(request.tabId, count + 1);
       this.onBlocked();
     });
+    this.respectPausedSites(blocker);
+    this.cssOnly(blocker);
 
-    this.respectPausedSites(this.blocker);
-    this.blocker.enableBlockingInSession(session);
-    this.onlyFramesForHeaders(session, this.blocker);
-    this.injectScriptletsEarly(session, this.blocker);
+    // Tira o bloqueador antigo e põe o novo no mesmo instante (código
+    // síncrono), então nenhuma requisição passa no meio da troca.
+    this.blocker?.disableBlockingInSession(session);
+    this.blocker = blocker;
+    blocker.enableBlockingInSession(session);
+    this.onlyFramesForHeaders(session, blocker);
   }
 
   /**
@@ -68,7 +98,7 @@ export class Shield {
    * de forma síncrona assim que a página nasce, e tiramos os scripts da
    * resposta do Ghostery para não rodarem duas vezes.
    */
-  private injectScriptletsEarly(session: Session, blocker: ElectronBlocker): void {
+  private injectScriptletsEarly(session: Session): void {
     session.registerPreloadScript({
       type: 'frame',
       filePath: path.join(__dirname, '..', '..', 'preload', 'shield-preload.js'),
@@ -79,9 +109,14 @@ export class Shield {
     ipcMain.on('bizu-shield:scriptlets', (event, url: unknown) => {
       event.returnValue = this.scriptletsFor(event, url);
     });
+  }
 
-    // Na primeira chamada o Ghostery devolve CSS + scriptlets. Os scriptlets
-    // já rodaram cedo, então pedimos só o CSS (getInjectionRules: false).
+  /**
+   * Na primeira chamada o Ghostery devolve CSS + scriptlets. Os scriptlets já
+   * rodaram cedo (veja injectScriptletsEarly), então pedimos só o CSS
+   * (getInjectionRules: false). Vale para cada bloqueador novo.
+   */
+  private cssOnly(blocker: ElectronBlocker): void {
     blocker.onInjectCosmeticFilters = async (event, url, msg) => {
       if (this.pausedSites.has(siteFromUrl(event.sender.getURL()) ?? '')) return;
       const { hostname, domain } = Request.fromRawDetails({ url, type: 'main_frame' });

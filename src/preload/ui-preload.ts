@@ -17,6 +17,7 @@ contextBridge.exposeInMainWorld('bizu', {
   sleepTab: (id: number) => ipcRenderer.send('tab:sleep', id),
   setPanelOpen: (open: boolean) => ipcRenderer.send('panel:set-open', open),
   setSettings: (changes: unknown) => ipcRenderer.send('settings:set', changes),
+  setShieldSettings: (changes: unknown) => ipcRenderer.send('shield:set', changes),
   onTabs: (callback: (tabs: unknown) => void) => ipcRenderer.on('tabs:update', (_e, tabs) => callback(tabs)),
   onStats: (callback: (stats: unknown) => void) => ipcRenderer.on('stats:update', (_e, stats) => callback(stats)),
   onSettings: (callback: (info: unknown) => void) => ipcRenderer.on('settings:update', (_e, info) => callback(info)),
