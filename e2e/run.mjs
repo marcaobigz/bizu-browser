@@ -425,12 +425,13 @@ async function googleLogin(app, ui) {
   await ui.click('#new-tab');
   await sleep(500);
   const load = await go(app, ui, 'https://accounts.google.com/signin');
-  await sleep(3000);
+  await sleep(6000);
   const info = await inTabWith(app, 'accounts.google.com', `(() => {
     const text = document.body ? document.body.innerText : '';
     return {
       url: location.href.slice(0, 80),
-      campoEmail: !!document.querySelector('input[type=email]'),
+      campoEmail: !!document.querySelector('input[type=email], input#identifierId, input[name=identifier]'),
+      texto: text.replace(/\s+/g, ' ').slice(0, 300),
       bloqueio: /not be secure|não seja seguro|pode não ser seguro|Couldn.t sign you in|Não foi possível fazer login|browser or app may not/i.test(text),
       userAgent: navigator.userAgent,
       marcas: navigator.userAgentData ? navigator.userAgentData.brands.map((b) => b.brand) : null,
