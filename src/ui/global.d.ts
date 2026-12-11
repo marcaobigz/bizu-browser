@@ -9,6 +9,8 @@ interface TabState {
   active: boolean;
   sleeping: boolean;
   thumbnail: string | null;
+  /** Site de golpe barrado: a interface mostra o aviso no lugar da página. */
+  scam: { url: string; domain: string } | null;
 }
 
 interface Stats {
@@ -64,6 +66,9 @@ interface BizuApi {
   reload(): void;
   toggleShield(): void;
   sleepTab(id: number): void;
+  leaveScam(id: number): void;
+  openScamAnyway(id: number): void;
+  reportScamMistake(): void;
   setPanelOpen(open: boolean): void;
   copySavings(): void;
   resetSavings(): void;

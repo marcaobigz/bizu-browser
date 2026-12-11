@@ -4,6 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { TabManager, type TabState } from './tabs/tab-manager';
 import { Shield } from './shield/shield';
+import { ScamGuard } from './shield/scam-guard';
+import { SCAM_REPORT_URL } from './shield/scam-list';
 import { siteFromUrl } from './shield/site-list';
 import { listSetFor, normalizeShieldSettings } from './shield/shield-settings';
 import { loadShieldSettings, saveShieldSettings } from './shield/shield-settings-store';
@@ -30,6 +32,17 @@ const shield = new Shield(
   },
   (kind, text) => diagnostics.add(kind, text),
 );
+
+const scamGuard = new ScamGuard((kind, text) => diagnostics.add(kind, text));
+// Antes de abrir cada página, confere a lista de golpes. Se bater, a página
+// não é pedida e a aba mostra o aviso.
+shield.guardPages((details) => {
+  const domain = scamGuard.check(details.url);
+  if (domain === null) return false;
+  diagnostics.add('golpe bloqueado', `${domain} ${details.url}`);
+  if (details.webContents) tabs?.showScam(details.webContents.id, { url: details.url, domain });
+  return true;
+});
 
 /** Largura do painel de RAM, em pixels. Igual a --panel-width no ui.css. */
 const PANEL_WIDTH = 320;
@@ -97,6 +110,9 @@ function registerIpc(): void {
     savings?.reset();
     scheduleStats();
   });
+  on('scam:leave', (id) => typeof id === 'number' && tabs?.leaveScam(id));
+  on('scam:proceed', (id) => typeof id === 'number' && tabs?.openScamAnyway(id, (domain) => scamGuard.allow(domain)));
+  on('scam:report', () => tabs?.create(SCAM_REPORT_URL));
   on('panel:set-open', (open) => typeof open === 'boolean' && tabs?.setSidePanelWidth(open ? PANEL_WIDTH : 0));
   on('settings:set', (changes) => {
     // normalizeSettings descarta qualquer valor que não seja uma das opções do painel.
@@ -292,6 +308,9 @@ app.whenReady().then(async () => {
   registerShortcuts();
   createWindow();
   setInterval(sendStats, 2000);
+  // A lista de golpes carrega em paralelo; depois, confere a cada 6 horas se já tem um dia.
+  void scamGuard.load();
+  setInterval(() => void scamGuard.load(), 6 * 60 * 60 * 1000);
 
   try {
     await shield.enable(session.defaultSession, listSetFor(shieldSettings));
