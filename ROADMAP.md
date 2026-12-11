@@ -10,7 +10,7 @@ Cada fase só começa quando a anterior cumpre o seu "portão". Os prazos são e
 - [x] Desligar o escudo por site
 - [x] Memória por aba na barra de abas
 - [x] Testes automáticos e CI no Windows e no Linux
-- [ ] 10 issues para iniciantes abertas
+- [x] Issues para iniciantes abertas
 
 **Portão:** o navegador abre e navega no Windows e no Linux, com o escudo ligado.
 
