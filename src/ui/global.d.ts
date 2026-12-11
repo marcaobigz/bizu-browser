@@ -7,15 +7,34 @@ interface TabState {
   canGoBack: boolean;
   canGoForward: boolean;
   active: boolean;
+  sleeping: boolean;
+  thumbnail: string | null;
 }
 
 interface Stats {
   memoryByTab: Record<number, number>;
   totalMb: number;
+  /** Memória que as abas dormindo usavam antes de dormir (MB). */
+  savedMb: number;
+  /** Limite em vigor (já contando o Modo PC fraco). null = sem limite. */
+  ramLimitMb: number | null;
   blockedTotal: number;
   blockedActive: number;
   shieldReady: boolean;
   sitePaused: boolean;
+}
+
+interface MemorySettings {
+  sleepAfterMinutes: number | null;
+  ramLimitMb: number | null;
+  lowEndMode: boolean;
+}
+
+interface SettingsInfo {
+  settings: MemorySettings;
+  effective: { sleepAfterMinutes: number | null; ramLimitMb: number | null; thumbnails: boolean };
+  machineMemoryGb: number;
+  lowEndSuggested: boolean;
 }
 
 interface BizuApi {
@@ -27,6 +46,10 @@ interface BizuApi {
   forward(): void;
   reload(): void;
   toggleShield(): void;
+  sleepTab(id: number): void;
+  setPanelOpen(open: boolean): void;
+  setSettings(changes: Partial<MemorySettings>): void;
+  onSettings(callback: (info: SettingsInfo) => void): void;
   onTabs(callback: (tabs: TabState[]) => void): void;
   onStats(callback: (stats: Stats) => void): void;
   onFocusAddress(callback: () => void): void;
