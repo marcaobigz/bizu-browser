@@ -11,7 +11,7 @@
 
 import { _electron as electron } from 'playwright-core';
 import { createRequire } from 'node:module';
-import { mkdirSync, mkdtempSync, writeFileSync, appendFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, appendFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -56,6 +56,9 @@ async function launch(userData = mkdtempSync(path.join(os.tmpdir(), 'bizu-e2e-')
     cwd: ROOT,
     timeout: 60_000,
   });
+  // Guarda o que o navegador escreve no terminal (erros do tradutor, por exemplo).
+  const logFile = path.join(OUT, `${os.platform()}-app-log.txt`);
+  for (const stream of [app.process().stdout, app.process().stderr]) stream?.on('data', (d) => appendFileSync(logFile, d));
   const ui = await app.firstWindow();
   await ui.waitForSelector('.tab', { timeout: 30_000 });
 
@@ -173,6 +176,15 @@ async function inActiveTab(app, code) {
     const wc = tabs.find((w) => w.isFocused()) ?? tabs.at(-1);
     return wc ? wc.executeJavaScript(code, true) : null;
   }, code), 20_000, 'JavaScript na aba');
+}
+
+/** Executa JavaScript na aba cujo endereço contém `part`. */
+async function inTabWith(app, part, code) {
+  return withTimeout(app.evaluate(async ({ BrowserWindow, webContents }, { part, code }) => {
+    const uiWc = BrowserWindow.getAllWindows()[0].webContents;
+    const wc = webContents.getAllWebContents().find((w) => w !== uiWc && w.getURL().includes(part));
+    return wc ? wc.executeJavaScript(code, true) : { erro: 'aba não encontrada' };
+  }, { part, code }), 20_000, 'JavaScript na aba');
 }
 
 /** Captura de tela da janela inteira, com a página (o Playwright sozinho só vê a interface). */
@@ -396,12 +408,13 @@ async function translation(app, ui) {
     if (tr.status === 'done' || tr.status === 'error') break;
   }
   const ms = Date.now() - started;
-  const sample = await inActiveTab(app, `(document.querySelector('#mw-content-text p:not(.mw-empty-elt)') || document.body).innerText.slice(0, 300)`).catch(() => null);
+  const sample = await inTabWith(app, 'wikipedia.org', `(document.querySelector('#mw-content-text p:not(.mw-empty-elt)') || document.body).innerText.slice(0, 300)`).catch(() => null);
   await screenshot(app, 'traducao');
   await ui.click('#translate-original').catch(() => {});
   await sleep(1000);
-  const original = await inActiveTab(app, `(document.querySelector('#mw-content-text p:not(.mw-empty-elt)') || document.body).innerText.slice(0, 120)`).catch(() => null);
-  const details = { ...load, idiomaDetectado: before.tr.lang, barraApareceu: barShown, tempoMs: ms, estado: tr, trecho: sample, original };
+  const original = await inTabWith(app, 'wikipedia.org', `(document.querySelector('#mw-content-text p:not(.mw-empty-elt)') || document.body).innerText.slice(0, 120)`).catch(() => null);
+  const log = (() => { try { return readFileSync(path.join(OUT, `${os.platform()}-app-log.txt`), 'utf8').split('\n').filter((l) => /tradu|translat|worker|wasm|bergamot/i.test(l)).slice(-10); } catch { return []; } })();
+  const details = { ...load, idiomaDetectado: before.tr.lang, barraApareceu: barShown, tempoMs: ms, estado: tr, trecho: sample, original, log };
   if (tr?.status === 'done' && /[ãçõé]|\b(é|são|não|uma|para)\b/i.test(sample ?? '')) record(name, 'ok', details);
   else record(name, 'falha', details);
 }
@@ -413,7 +426,7 @@ async function googleLogin(app, ui) {
   await sleep(500);
   const load = await go(app, ui, 'https://accounts.google.com/signin');
   await sleep(3000);
-  const info = await inActiveTab(app, `(() => {
+  const info = await inTabWith(app, 'accounts.google.com', `(() => {
     const text = document.body ? document.body.innerText : '';
     return {
       url: location.href.slice(0, 80),
