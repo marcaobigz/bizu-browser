@@ -4,6 +4,7 @@ import path from 'node:path';
 import { ElectronBlocker, Request } from '@ghostery/adblocker-electron';
 import { siteFromUrl } from './site-list';
 import { cacheFileFor, type ListSet } from './shield-settings';
+import { isCacheStale } from './list-cache';
 
 /**
  * Escudo: bloqueio nativo de anúncios e rastreadores.
@@ -18,7 +19,11 @@ export class Shield {
   private blockedByWebContents = new Map<number, number>();
   private pausedSites = new Set<string>();
 
-  constructor(private readonly onBlocked: () => void) {}
+  constructor(
+    private readonly onBlocked: () => void,
+    /** Anota acontecimentos no diário de diagnóstico (veja diagnostics/). */
+    private readonly note: (kind: string, text: string) => void = () => {},
+  ) {}
 
   private session: Session | null = null;
   /** Conta as trocas de listas, para ignorar uma troca que ficou velha. */
@@ -40,27 +45,21 @@ export class Shield {
     if (!session) return;
     const myLoad = ++this.loadCount;
 
-    // As listas vêm prontas e compiladas do CDN do Ghostery e ficam em cache no disco.
-    const fetchImpl = (url: string) => net.fetch(url);
-    const caching = {
-      path: path.join(app.getPath('userData'), cacheFileFor(listSet)),
-      read: fs.readFile,
-      write: fs.writeFile,
-    };
-    const blocker =
-      listSet === 'full'
-        ? await ElectronBlocker.fromPrebuiltFull(fetchImpl, caching)
-        : await ElectronBlocker.fromPrebuiltAdsAndTracking(fetchImpl, caching);
+    const blocker = await this.loadBlocker(listSet);
 
     // A pessoa clicou de novo enquanto carregava: vale só o último clique.
     if (myLoad !== this.loadCount) return;
 
-    blocker.on('request-blocked', (request) => {
+    blocker.on('request-blocked', (request, result) => {
+      this.note('bloqueado', `${request.type} ${request.url} <= ${result.filter?.toString() ?? '?'}`);
       this.blockedTotal += 1;
       // No Electron, tabId é o id do webContents que fez a requisição.
       const count = this.blockedByWebContents.get(request.tabId) ?? 0;
       this.blockedByWebContents.set(request.tabId, count + 1);
       this.onBlocked();
+    });
+    blocker.on('request-redirected', (request, result) => {
+      this.note('trocado', `${request.type} ${request.url} <= ${result.filter?.toString() ?? '?'}`);
     });
     this.respectPausedSites(blocker);
     this.cssOnly(blocker);
@@ -71,6 +70,36 @@ export class Shield {
     this.blocker = blocker;
     blocker.enableBlockingInSession(session);
     this.onlyFramesForHeaders(session, blocker);
+  }
+
+  /**
+   * Carrega as listas. Elas vêm prontas e compiladas do Ghostery e ficam em
+   * cache no disco. Se o cache tem mais de um dia, baixa de novo; sem
+   * internet, usa o cache velho mesmo (melhor que ficar sem escudo).
+   */
+  private async loadBlocker(listSet: ListSet): Promise<ElectronBlocker> {
+    const file = path.join(app.getPath('userData'), cacheFileFor(listSet));
+    const mtimeMs = await fs.stat(file).then((s) => s.mtimeMs, () => null);
+    const stale = isCacheStale(mtimeMs, Date.now());
+    const fetchImpl = (url: string) => net.fetch(url);
+    const caching = {
+      path: file,
+      // Cache velho: finge que não existe, para o Ghostery baixar e regravar.
+      read: (p: string) => (stale ? Promise.reject(new Error('cache velho')) : fs.readFile(p)),
+      write: fs.writeFile,
+    };
+    try {
+      const blocker =
+        listSet === 'full'
+          ? await ElectronBlocker.fromPrebuiltFull(fetchImpl, caching)
+          : await ElectronBlocker.fromPrebuiltAdsAndTracking(fetchImpl, caching);
+      this.note('listas', stale ? `baixadas de novo (${listSet})` : `do cache de ${new Date(mtimeMs ?? 0).toISOString()} (${listSet})`);
+      return blocker;
+    } catch (error) {
+      if (mtimeMs === null) throw error;
+      this.note('listas', `sem internet, usando o cache antigo (${listSet})`);
+      return ElectronBlocker.deserialize(new Uint8Array(await fs.readFile(file)));
+    }
   }
 
   /**
@@ -177,7 +206,9 @@ export class Shield {
       getRulesFromHostname: true,
       getRulesFromDOM: false,
     });
-    return active === false ? [] : scripts;
+    const result = active === false ? [] : scripts;
+    if (result.length > 0) this.note('scriptlets', `${result.length} em ${url}`);
+    return result;
   }
 
   get ready(): boolean {
