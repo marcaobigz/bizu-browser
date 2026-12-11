@@ -21,6 +21,14 @@ const setLimitEl = document.getElementById('set-limit') as HTMLSelectElement;
 const setLowEndEl = document.getElementById('set-lowend') as HTMLInputElement;
 const lowEndHintEl = document.getElementById('lowend-hint') as HTMLParagraphElement;
 const setAnnoyancesEl = document.getElementById('set-annoyances') as HTMLInputElement;
+const savingsSinceEl = document.getElementById('savings-since') as HTMLParagraphElement;
+const savingsBlockedEl = document.getElementById('savings-blocked') as HTMLElement;
+const savingsDataEl = document.getElementById('savings-data') as HTMLElement;
+const savingsTimeEl = document.getElementById('savings-time') as HTMLElement;
+const savingsRamEl = document.getElementById('savings-ram') as HTMLElement;
+const savingsTabsEl = document.getElementById('savings-tabs') as HTMLElement;
+const savingsCopyEl = document.getElementById('savings-copy') as HTMLButtonElement;
+const savingsResetEl = document.getElementById('savings-reset') as HTMLButtonElement;
 
 /** Abas com mais memória que isto (em MB) aparecem em destaque. */
 const HIGH_MEMORY_MB = 500;
@@ -131,6 +139,8 @@ function renderPanel(): void {
       ? 'Nenhuma aba dormindo agora.'
       : `${sleepingCount} ${sleepingCount === 1 ? 'aba dormindo poupa' : 'abas dormindo poupam'} cerca de ${formatMb(savedMb)}.`;
 
+  renderSavings();
+
   // Abas acordadas primeiro, da que mais gasta para a que menos gasta.
   const sorted = [...currentTabs].sort((a, b) => {
     if (a.sleeping !== b.sleeping) return a.sleeping ? 1 : -1;
@@ -176,6 +186,28 @@ function renderPanel(): void {
       return li;
     }),
   );
+}
+
+function renderSavings(): void {
+  const report = lastStats?.savings;
+  if (!report) return;
+  savingsSinceEl.textContent = report.since;
+  savingsBlockedEl.textContent = report.blocked;
+  savingsDataEl.textContent = report.data;
+  savingsTimeEl.textContent = report.time;
+  savingsRamEl.textContent = report.ramFreed;
+  savingsTabsEl.textContent = `${report.tabsSlept} ${report.tabsSlept === '1' ? 'aba' : 'abas'}`;
+}
+
+/** Mostra um texto no botão por alguns segundos e depois volta ao original. */
+function flashButton(button: HTMLButtonElement, text: string): void {
+  const original = button.dataset.original ?? button.textContent ?? '';
+  button.dataset.original = original;
+  button.textContent = text;
+  window.setTimeout(() => {
+    button.textContent = original;
+    delete button.dataset.confirm;
+  }, 3000);
 }
 
 function renderSettings(): void {
@@ -226,6 +258,21 @@ setLimitEl.addEventListener('change', () => {
   api.setSettings({ ramLimitMb: setLimitEl.value === 'none' ? null : Number(setLimitEl.value) });
 });
 setLowEndEl.addEventListener('change', () => api.setSettings({ lowEndMode: setLowEndEl.checked }));
+savingsCopyEl.addEventListener('click', () => {
+  api.copySavings();
+  flashButton(savingsCopyEl, 'Copiado! Cole onde quiser');
+});
+// Zerar pede um segundo clique, para ninguém perder o relatório sem querer.
+savingsResetEl.addEventListener('click', () => {
+  if (savingsResetEl.dataset.confirm) {
+    delete savingsResetEl.dataset.confirm;
+    api.resetSavings();
+    flashButton(savingsResetEl, 'Zerado');
+    return;
+  }
+  savingsResetEl.dataset.confirm = '1';
+  flashButton(savingsResetEl, 'Clique de novo para zerar');
+});
 setAnnoyancesEl.addEventListener('change', () => api.setShieldSettings({ blockAnnoyances: setAnnoyancesEl.checked }));
 
 api.onFocusAddress(() => {

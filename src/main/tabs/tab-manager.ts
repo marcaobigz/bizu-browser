@@ -108,13 +108,14 @@ export class TabManager {
   /**
    * Adormece a aba: guarda endereço, título e (opcional) uma miniatura,
    * e fecha o processo. A aba ativa e abas tocando som não dormem.
+   * Devolve true se a aba dormiu de fato (conta no relatório de economia).
    */
-  async sleep(id: number, withThumbnail = true): Promise<void> {
+  async sleep(id: number, withThumbnail = true): Promise<boolean> {
     const tab = this.find(id);
-    if (!tab?.view || tab.id === this.activeId) return;
+    if (!tab?.view || tab.id === this.activeId) return false;
     const view = tab.view;
     const wc = view.webContents;
-    if (wc.isDestroyed() || wc.isCurrentlyAudible()) return;
+    if (wc.isDestroyed() || wc.isCurrentlyAudible()) return false;
 
     tab.savedUrl = wc.getURL();
     tab.savedTitle = wc.getTitle() || 'Nova aba';
@@ -132,11 +133,12 @@ export class TabManager {
     }
 
     // Enquanto tirávamos a foto, a pessoa pode ter aberto ou fechado a aba.
-    if (tab.view !== view || tab.id === this.activeId || !this.find(id)) return;
+    if (tab.view !== view || tab.id === this.activeId || !this.find(id)) return false;
     tab.view = null;
     this.window.contentView.removeChildView(view);
     wc.close();
     this.emit();
+    return true;
   }
 
   /** Acorda a aba: cria um processo novo e carrega o endereço guardado. */

@@ -176,6 +176,8 @@ async function memory(app) {
 }
 
 const blockedOnPage = async (ui) => Number(await ui.textContent('#shield-count'));
+/** Relatório de economia como a interface recebeu (só informação). */
+const savingsReport = (ui) => ui.evaluate(() => lastStats?.savings ?? null).catch(() => null);
 
 // --- Cenários ----------------------------------------------------------------
 
@@ -246,7 +248,7 @@ async function newsSites(app, ui) {
     const lag = await readLag(app, ui);
     // Só informação (não reprova): sobrou algum aviso de cookies visível na tela?
     const cookieBanner = await inActiveTab(app, COOKIE_BANNER_CHECK).catch(() => null);
-    const details = { ...load, ...lag, avisoDeCookies: cookieBanner, cpuPrincipalMs: (await cpuMs(app)) - cpu0, bloqueados: await blockedOnPage(ui), memoria: await memory(app) };
+    const details = { ...load, ...lag, avisoDeCookies: cookieBanner, cpuPrincipalMs: (await cpuMs(app)) - cpu0, bloqueados: await blockedOnPage(ui), relatorio: await savingsReport(ui), memoria: await memory(app) };
     await screenshot(app, new URL(url).hostname);
     if (!load.loaded) record(name, 'aviso', { ...details, motivo: 'não terminou de carregar em 45 s' });
     else if (lag.mainLag.maxMs > 500) record(name, 'falha', { ...details, motivo: 'processo principal travou mais de 0,5 s' });

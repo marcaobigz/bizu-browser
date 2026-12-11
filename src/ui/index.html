@@ -34,13 +34,29 @@
       <div id="panel-saved"></div>
     </section>
 
+    <section id="panel-savings">
+      <h3>Sua economia</h3>
+      <p id="savings-since" class="hint"></p>
+      <dl class="savings-grid">
+        <div><dt>Anúncios e rastreadores bloqueados</dt><dd id="savings-blocked">0</dd></div>
+        <div><dt>Dados que você não baixou*</dt><dd id="savings-data">0 KB</dd></div>
+        <div><dt>Tempo de download poupado*</dt><dd id="savings-time">0 s</dd></div>
+        <div><dt>RAM liberada por abas dormindo</dt><dd><span id="savings-ram">0 KB</span> <small id="savings-tabs"></small></dd></div>
+      </dl>
+      <div class="savings-actions">
+        <button id="savings-copy" title="Copia um resumo (sem os sites visitados) para colar onde quiser">Copiar para compartilhar</button>
+        <button id="savings-reset" title="Começa a contar de novo a partir de hoje">Zerar</button>
+      </div>
+      <p class="hint">* Estimativa: tamanho médio de cada tipo de anúncio e internet de 10 Mbit/s.</p>
+    </section>
+
     <section>
       <h3>Abas</h3>
       <ul id="panel-tabs"></ul>
     </section>
 
     <section id="panel-settings">
-      <h3>Economia</h3>
+      <h3>Ajustes de memória</h3>
       <label>Adormecer abas paradas depois de
         <select id="set-sleep">
           <option value="5">5 minutos</option>

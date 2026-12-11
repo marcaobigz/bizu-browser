@@ -22,6 +22,17 @@ interface Stats {
   blockedActive: number;
   shieldReady: boolean;
   sitePaused: boolean;
+  /** Relatório de economia, já em texto. null antes do app ficar pronto. */
+  savings: SavingsReport | null;
+}
+
+interface SavingsReport {
+  since: string;
+  blocked: string;
+  data: string;
+  time: string;
+  tabsSlept: string;
+  ramFreed: string;
 }
 
 interface MemorySettings {
@@ -54,6 +65,8 @@ interface BizuApi {
   toggleShield(): void;
   sleepTab(id: number): void;
   setPanelOpen(open: boolean): void;
+  copySavings(): void;
+  resetSavings(): void;
   setSettings(changes: Partial<MemorySettings>): void;
   setShieldSettings(changes: Partial<ShieldSettings>): void;
   onSettings(callback: (info: SettingsInfo) => void): void;
