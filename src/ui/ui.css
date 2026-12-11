@@ -166,3 +166,40 @@ button:disabled { color: var(--muted); cursor: default; }
 .savings-actions button { background: var(--bg-tab); }
 #savings-copy { flex: 1; color: var(--accent); font-weight: 600; }
 .savings-grid dd small { font-size: 11px; font-weight: 400; color: var(--muted); }
+
+/* --- Aviso de golpe -------------------------------------------------------
+   Fica na área da página. A página da aba é escondida enquanto ele aparece. */
+#scam-warning {
+  position: fixed;
+  top: 84px; /* TOOLBAR_HEIGHT */
+  left: 0;
+  right: 0;
+  bottom: 0;
+  overflow-y: auto;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 48px 24px;
+  background: #3a1714;
+}
+body.panel-open #scam-warning { right: var(--panel-width); }
+#scam-warning[hidden] { display: none; }
+.scam-box { max-width: 620px; font-size: 15px; line-height: 1.5; }
+.scam-icon { font-size: 48px; }
+.scam-box h1 { margin: 8px 0; font-size: 24px; }
+.scam-domain {
+  display: inline-block;
+  margin: 4px 0 8px;
+  padding: 4px 10px;
+  border-radius: 4px;
+  background: var(--bg-input);
+  font-family: ui-monospace, Consolas, monospace;
+  word-break: break-all;
+}
+.scam-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 16px 0; }
+.scam-actions button { height: 36px; padding: 0 16px; background: var(--bg-tab); }
+.scam-actions button.primary { background: var(--ok); color: #111; font-weight: 600; }
+.scam-actions button.primary:hover { background: #6cc77e; }
+.scam-actions button.danger { color: var(--danger); }
+.scam-box details { margin-top: 24px; color: var(--muted); }
+.scam-box summary { cursor: pointer; }

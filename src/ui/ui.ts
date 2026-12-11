@@ -30,6 +30,9 @@ const savingsTabsEl = document.getElementById('savings-tabs') as HTMLElement;
 const savingsCopyEl = document.getElementById('savings-copy') as HTMLButtonElement;
 const savingsResetEl = document.getElementById('savings-reset') as HTMLButtonElement;
 
+const scamWarningEl = document.getElementById('scam-warning') as HTMLElement;
+const scamDomainEl = document.getElementById('scam-domain') as HTMLParagraphElement;
+
 /** Abas com mais memória que isto (em MB) aparecem em destaque. */
 const HIGH_MEMORY_MB = 500;
 
@@ -92,6 +95,13 @@ function renderToolbar(): void {
   }
 }
 
+/** Mostra o aviso de golpe quando a aba ativa tentou abrir um site da lista. */
+function renderScamWarning(): void {
+  const scam = currentTabs.find((t) => t.active)?.scam ?? null;
+  scamWarningEl.hidden = scam === null;
+  if (scam) scamDomainEl.textContent = scam.domain;
+}
+
 function renderStats(): void {
   if (!lastStats) return;
   const { totalMb, ramLimitMb } = lastStats;
@@ -112,6 +122,7 @@ function renderStats(): void {
 function setPanelOpen(open: boolean): void {
   panelOpen = open;
   panelEl.hidden = !open;
+  document.body.classList.toggle('panel-open', open);
   memoryTotalEl.setAttribute('aria-expanded', String(open));
   // O processo principal encolhe as páginas para abrir espaço para o painel.
   api.setPanelOpen(open);
@@ -234,6 +245,7 @@ api.onTabs((tabs) => {
   currentTabs = tabs;
   renderTabs();
   renderToolbar();
+  renderScamWarning();
   renderPanel();
 });
 
@@ -291,3 +303,15 @@ backEl.addEventListener('click', () => api.back());
 forwardEl.addEventListener('click', () => api.forward());
 document.getElementById('reload')!.addEventListener('click', () => api.reload());
 shieldEl.addEventListener('click', () => api.toggleShield());
+
+// Botões do aviso de golpe: valem para a aba ativa.
+const activeTabId = () => currentTabs.find((t) => t.active)?.id;
+document.getElementById('scam-leave')!.addEventListener('click', () => {
+  const id = activeTabId();
+  if (id !== undefined) api.leaveScam(id);
+});
+document.getElementById('scam-report')!.addEventListener('click', () => api.reportScamMistake());
+document.getElementById('scam-proceed')!.addEventListener('click', () => {
+  const id = activeTabId();
+  if (id !== undefined) api.openScamAnyway(id);
+});

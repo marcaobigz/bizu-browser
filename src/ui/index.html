@@ -21,6 +21,26 @@
     </form>
     <button id="shield" title="Escudo" aria-label="Escudo">🛡 <span id="shield-count">0</span></button>
   </div>
+  <main id="scam-warning" hidden aria-live="assertive">
+    <div class="scam-box">
+      <div class="scam-icon" aria-hidden="true">⚠️</div>
+      <h1>Cuidado: este site foi denunciado como golpe</h1>
+      <p class="scam-domain" id="scam-domain"></p>
+      <p>Ele está na lista <strong>Bizu Golpes BR</strong>, feita por brasileiros que viram este endereço sendo usado para enganar pessoas: Pix falso, boleto adulterado, loja que não entrega ou imitação de banco e governo.</p>
+      <p>O Bizu não abriu a página. <strong>Não digite senhas, dados de cartão nem faça Pix</strong> por um link que chegou por SMS, WhatsApp ou anúncio.</p>
+      <div class="scam-actions">
+        <button id="scam-leave" class="primary">Voltar para a segurança</button>
+      </div>
+      <details>
+        <summary>Mais opções</summary>
+        <p>Tem certeza de que o site é legítimo? Você pode avisar que foi um engano ou abrir a página mesmo assim (só desta vez, até fechar o Bizu).</p>
+        <div class="scam-actions">
+          <button id="scam-report">Avisar que é engano</button>
+          <button id="scam-proceed" class="danger">Abrir mesmo assim</button>
+        </div>
+      </details>
+    </div>
+  </main>
   <aside id="panel" hidden aria-label="Painel de memória">
     <header>
       <h2>Memória</h2>

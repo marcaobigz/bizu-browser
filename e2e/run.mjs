@@ -325,6 +325,24 @@ async function sleepingTabs(app, ui) {
   await ui.click('#panel-close');
 }
 
+/**
+ * Aviso de golpe: "golpe-teste.invalid" está sempre na lista (é o endereço de
+ * teste da Bizu Golpes BR). Não usa a internet: a página nem chega a ser pedida.
+ */
+async function scamWarning(app, ui) {
+  const visible = () => ui.isVisible('#scam-warning');
+  await go(app, ui, 'golpe-teste.invalid');
+  await ui.waitForSelector('#scam-warning:not([hidden])', { timeout: 10_000 }).catch(() => {});
+  const shown = await visible();
+  const domain = (await ui.textContent('#scam-domain'))?.trim();
+  await screenshot(app, 'aviso-golpe');
+  await ui.click('#scam-leave');
+  await sleep(1000);
+  const leftOk = !(await visible());
+  const ok = shown && domain === 'golpe-teste.invalid' && leftOk;
+  record('Aviso de golpe', ok ? 'ok' : 'falha', { apareceu: shown, dominio: domain, voltar: leftOk });
+}
+
 // --- Execução ----------------------------------------------------------------
 
 const { app, ui } = await launch();
@@ -332,7 +350,7 @@ let crashed = null;
 try {
   const ready = await waitShield(ui);
   record('Escudo carregou as listas', ready ? 'ok' : 'falha', {});
-  for (const scenario of [youtube, newsSites, manyTabs, sleepingTabs]) {
+  for (const scenario of [scamWarning, youtube, newsSites, manyTabs, sleepingTabs]) {
     try {
       await withTimeout(scenario(app, ui), 180_000, scenario.name);
     } catch (error) {

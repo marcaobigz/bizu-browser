@@ -24,9 +24,8 @@
 - 📊 **Mostra a memória (RAM) de cada aba** direto na barra de abas, além do total do navegador.
 - 💤 **Adormece abas paradas**, tem limite de RAM e um **Modo PC fraco** para computadores com 4 GB.
 - 📈 **Relatório de economia**: quantos anúncios bloqueou, quantos MB você deixou de baixar e quanta RAM foi liberada, com um botão para copiar e compartilhar.
+- 🚨 **Avisa antes de abrir site de golpe**: usa a [Bizu Golpes BR](https://github.com/marcaobigz/bizu-golpes-br), uma lista aberta de sites falsos de Pix, boleto, banco e loja feita pela comunidade.
 - 🧹 **Não tem cripto, não tem IA empurrada e não coleta seus dados.**
-
-Planejado para as próximas versões: uma **lista brasileira contra golpes de Pix e boleto**.
 
 ## Recursos
 
@@ -40,7 +39,7 @@ Planejado para as próximas versões: uma **lista brasileira contra golpes de Pi
 | Abas adormecidas e limite de RAM | ✅ Funciona |
 | Modo PC fraco | ✅ Funciona |
 | Relatório de economia (com botão de compartilhar) | ✅ Funciona |
-| Lista contra golpes de Pix e boleto | 🗓️ Planejado |
+| Aviso de site de golpe (lista Bizu Golpes BR) | ✅ Funciona |
 | Favoritos, histórico e downloads | 🗓️ Planejado |
 
 ## Como rodar
@@ -84,7 +83,7 @@ Contribuições são muito bem-vindas, inclusive de quem está começando! 💛
 - Leia o [guia de contribuição](CONTRIBUTING.md).
 - Achou um site que quebrou ou um anúncio que passou? Abra uma issue de [site quebrado](https://github.com/marcaobigz/bizu-browser/issues/new?template=site-quebrado.yml).
 
-Também dá para ajudar sem programar: traduções, testes em sites brasileiros, documentação e, em breve, a lista contra golpes.
+Também dá para ajudar sem programar: traduções, testes em sites brasileiros, documentação e denunciando sites de golpe na [Bizu Golpes BR](https://github.com/marcaobigz/bizu-golpes-br).
 
 ## Como o código é organizado
 

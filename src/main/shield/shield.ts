@@ -27,13 +27,29 @@ export class Shield {
   ) {}
 
   private session: Session | null = null;
+  /**
+   * Chamado antes de abrir cada página (não vale para imagens, scripts...).
+   * Se devolver true, a página não carrega. Usado pelo aviso de golpe.
+   */
+  private pageGuard: ((details: Electron.OnBeforeRequestListenerDetails) => boolean) | null = null;
   /** Conta as trocas de listas, para ignorar uma troca que ficou velha. */
   private loadCount = 0;
 
   async enable(session: Session, listSet: ListSet): Promise<void> {
     this.session = session;
     this.injectScriptletsEarly(session);
+    // Enquanto as listas de anúncios carregam (ou se elas não baixarem), o
+    // aviso de golpe já funciona. O bloqueador do Ghostery toma o lugar deste
+    // ouvinte quando fica pronto (o Electron aceita um só por sessão).
+    session.webRequest.onBeforeRequest({ urls: ['<all_urls>'], types: ['mainFrame'] }, (details, callback) =>
+      callback(this.pageGuard?.(details) ? { cancel: true } : {}),
+    );
     await this.useLists(listSet);
+  }
+
+  /** Define quem decide se uma página pode abrir (veja pageGuard). */
+  guardPages(guard: (details: Electron.OnBeforeRequestListenerDetails) => boolean): void {
+    this.pageGuard = guard;
   }
 
   /**
@@ -182,8 +198,11 @@ export class Shield {
     const paused = (site: string | null) => site !== null && this.pausedSites.has(site);
 
     const onBeforeRequest = blocker.onBeforeRequest;
-    blocker.onBeforeRequest = (details, callback) =>
-      paused(pageSite(details)) ? callback({}) : onBeforeRequest(details, callback);
+    blocker.onBeforeRequest = (details, callback) => {
+      // Site de golpe: a página nem chega a ser pedida (vale mesmo com o escudo pausado).
+      if (details.resourceType === 'mainFrame' && this.pageGuard?.(details)) return callback({ cancel: true });
+      return paused(pageSite(details)) ? callback({}) : onBeforeRequest(details, callback);
+    };
 
     const onHeadersReceived = blocker.onHeadersReceived;
     blocker.onHeadersReceived = (details, callback) =>

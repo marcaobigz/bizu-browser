@@ -48,6 +48,14 @@ Cada aba roda no seu próprio processo do Chromium. Isso deixa medir a memória 
 - Os totais ficam em `savings.json`, na pasta de dados do app. Para não gravar no disco a cada anúncio, `savings/savings-store.ts` grava no máximo uma vez por minuto e ao fechar.
 - "Copiar para compartilhar" põe um texto curto na área de transferência. Ele tem só os totais, **nunca** os sites visitados.
 
+## Aviso de site de golpe
+
+- A lista vem do repositório [bizu-golpes-br](https://github.com/marcaobigz/bizu-golpes-br), separado para qualquer pessoa poder denunciar sites sem mexer no navegador. O formato é o do uBlock Origin (`||site-falso.com.br^`), então a mesma lista serve para outros bloqueadores.
+- `shield/scam-list.ts` (lógica pura, com teste) lê a lista e diz se um endereço é de um site denunciado, contando os subdomínios.
+- `shield/scam-guard.ts` baixa a lista uma vez por dia e guarda em `golpes-br.txt` na pasta de dados. Sem internet, usa esse arquivo. `golpe-teste.invalid` está sempre bloqueado, para testar.
+- Antes de cada página abrir, o `Shield` pergunta ao `ScamGuard`. Se for golpe, a página **nem é pedida** e o `TabManager` esconde a aba. A interface, que fica por baixo das páginas, mostra o aviso no lugar dela.
+- O aviso é desenhado pela interface (não pela página), então um site não consegue imitar nem clicar nos botões dele. "Abrir mesmo assim" libera aquele site só até fechar o Bizu.
+
 ## Arquivos principais
 
 | Arquivo | O que faz |
@@ -57,6 +65,8 @@ Cada aba roda no seu próprio processo do Chromium. Isso deixa medir a memória 
 | `src/main/tabs/url.ts` | Converte o que foi digitado em URL ou busca |
 | `src/main/tabs/web-preferences.ts` | Configuração de segurança das páginas |
 | `src/main/shield/shield.ts` | Escudo de anúncios e pausa por site |
+| `src/main/shield/scam-list.ts` | Lê a lista de golpes e confere endereços |
+| `src/main/shield/scam-guard.ts` | Baixa a lista de golpes e decide se mostra o aviso |
 | `src/main/memory/memory.ts` | Memória por aba |
 | `src/main/memory/sleep-policy.ts` | Decide quais abas dormem |
 | `src/main/memory/settings.ts` | Preferências de memória e Modo PC fraco |

@@ -17,6 +17,15 @@ export interface TabState {
   sleeping: boolean;
   /** Miniatura (data:image/jpeg) tirada antes de dormir, se houver. */
   thumbnail: string | null;
+  /** A aba tentou abrir um site de golpe: a interface mostra o aviso no lugar da página. */
+  scam: ScamWarning | null;
+}
+
+export interface ScamWarning {
+  /** Endereço que a aba tentou abrir. */
+  url: string;
+  /** Domínio da lista que bateu (ex.: "pix-falso.com.br"). */
+  domain: string;
 }
 
 interface Tab {
@@ -29,6 +38,7 @@ interface Tab {
   savedUrl: string;
   savedTitle: string;
   thumbnail: string | null;
+  scam: ScamWarning | null;
 }
 
 /** Informações que a regra de "quem dorme" precisa saber de cada aba. */
@@ -63,7 +73,7 @@ export class TabManager {
   }
 
   create(input = 'https://duckduckgo.com'): number {
-    const tab: Tab = { id: this.nextId++, view: null, lastActiveAt: Date.now(), savedUrl: '', savedTitle: '', thumbnail: null };
+    const tab: Tab = { id: this.nextId++, view: null, lastActiveAt: Date.now(), savedUrl: '', savedTitle: '', thumbnail: null, scam: null };
     this.tabs.push(tab);
     const view = this.attachView(tab);
     this.activate(tab.id);
@@ -102,6 +112,11 @@ export class TabManager {
 
     // Som começou ou parou: avisa (a regra de dormir respeita abas com som).
     wc.on('audio-state-changed', emit);
+
+    // A aba foi para outro endereço: o aviso de golpe some.
+    wc.on('did-start-navigation', (details) => {
+      if (details.isMainFrame && !details.isSameDocument && tab.scam && details.url !== tab.scam.url) this.hideScam(tab);
+    });
     return view;
   }
 
@@ -117,8 +132,9 @@ export class TabManager {
     const wc = view.webContents;
     if (wc.isDestroyed() || wc.isCurrentlyAudible()) return false;
 
-    tab.savedUrl = wc.getURL();
-    tab.savedTitle = wc.getTitle() || 'Nova aba';
+    // Aba com aviso de golpe guarda o endereço do golpe: ao acordar, o aviso volta.
+    tab.savedUrl = tab.scam?.url ?? wc.getURL();
+    tab.savedTitle = tab.scam ? 'Site de golpe bloqueado' : wc.getTitle() || 'Nova aba';
     tab.thumbnail = null;
     if (withThumbnail) {
       try {
@@ -135,6 +151,7 @@ export class TabManager {
     // Enquanto tirávamos a foto, a pessoa pode ter aberto ou fechado a aba.
     if (tab.view !== view || tab.id === this.activeId || !this.find(id)) return false;
     tab.view = null;
+    tab.scam = null;
     this.window.contentView.removeChildView(view);
     wc.close();
     this.emit();
@@ -196,10 +213,59 @@ export class TabManager {
     target.lastActiveAt = now;
     this.activeId = id;
     if (!target.view) this.wake(target);
-    for (const tab of this.tabs) tab.view?.setVisible(tab.id === id);
+    this.updateVisibility();
     this.layout();
     target.view?.webContents.focus();
     this.emit();
+  }
+
+  /**
+   * O escudo barrou um site de golpe nesta aba. A página fica escondida e a
+   * interface (que está por baixo das páginas) mostra o aviso.
+   */
+  showScam(webContentsId: number, warning: ScamWarning): void {
+    const tab = this.tabs.find((t) => liveContents(t.view)?.id === webContentsId);
+    if (!tab) return;
+    tab.scam = warning;
+    this.updateVisibility();
+    this.emit();
+  }
+
+  /** Tira o aviso de golpe de uma aba e devolve o que ele dizia. */
+  private hideScam(tab: Tab): ScamWarning | null {
+    const warning = tab.scam;
+    if (!warning) return null;
+    tab.scam = null;
+    this.updateVisibility();
+    this.emit();
+    return warning;
+  }
+
+  /** Botão "Voltar para a segurança": volta à página anterior (ou à inicial). */
+  leaveScam(id: number): void {
+    const tab = this.find(id);
+    const wc = liveContents(tab?.view ?? null);
+    if (!tab || !wc) return;
+    const warning = this.hideScam(tab);
+    if (!warning) return;
+    // A tentativa barrada pode ter ficado no histórico como página de erro.
+    const stuckOnScam = wc.getURL() === warning.url || wc.getURL() === '';
+    if (stuckOnScam && wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack();
+    else if (stuckOnScam) void wc.loadURL(normalizeInput('https://duckduckgo.com'));
+  }
+
+  /**
+   * Botão "Abrir mesmo assim": devolve o aviso para o main.ts liberar o
+   * domínio e abre a página.
+   */
+  openScamAnyway(id: number, allow: (domain: string) => void): void {
+    const tab = this.find(id);
+    const wc = liveContents(tab?.view ?? null);
+    if (!tab || !wc) return;
+    const warning = this.hideScam(tab);
+    if (!warning) return;
+    allow(warning.domain);
+    void wc.loadURL(warning.url);
   }
 
   navigate(input: string): void {
@@ -238,7 +304,7 @@ export class TabManager {
   }
 
   states(): TabState[] {
-    return this.tabs.map(({ id, view, savedUrl, savedTitle, thumbnail }) => {
+    return this.tabs.map(({ id, view, savedUrl, savedTitle, thumbnail, scam }) => {
       const wc = liveContents(view);
       if (!wc) {
         return {
@@ -251,20 +317,27 @@ export class TabManager {
           active: id === this.activeId,
           sleeping: true,
           thumbnail,
+          scam: null,
         };
       }
       return {
         id,
-        title: wc.getTitle() || 'Nova aba',
-        url: wc.getURL(),
+        title: scam ? 'Site de golpe bloqueado' : wc.getTitle() || 'Nova aba',
+        url: scam ? scam.url : wc.getURL(),
         loading: wc.isLoading(),
         canGoBack: wc.navigationHistory.canGoBack(),
         canGoForward: wc.navigationHistory.canGoForward(),
         active: id === this.activeId,
         sleeping: false,
         thumbnail: null,
+        scam,
       };
     });
+  }
+
+  /** Só a aba ativa aparece, e só se não estiver mostrando o aviso de golpe. */
+  private updateVisibility(): void {
+    for (const tab of this.tabs) tab.view?.setVisible(tab.id === this.activeId && tab.scam === null);
   }
 
   private layout(): void {
