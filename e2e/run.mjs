@@ -296,16 +296,16 @@ async function manyTabs(app, ui) {
 
 async function sleepingTabs(app, ui) {
   const name = 'Abas adormecidas';
-  await ui.click('#memory-total'); // abre o painel
+  await ui.click('#memory-total'); // abre o painel de memória
   await sleep(2500);
   const before = await memory(app);
-  const buttons = await ui.$$('#panel-tabs button');
+  const buttons = await ui.$$('#memory-tabs button');
   if (buttons.length === 0) return record(name, 'falha', { motivo: 'nenhum botão 💤 no painel' });
   const n = Math.min(3, buttons.length);
   for (let i = 0; i < n; i++) {
     // O painel se redesenha a cada 2 s; o locator procura o botão de novo
     // na hora do clique, em vez de segurar um elemento que pode ter sumido.
-    await ui.locator('#panel-tabs button').first().click({ timeout: 10_000 });
+    await ui.locator('#memory-tabs button').first().click({ timeout: 10_000 });
     await sleep(1500);
   }
   await sleep(4000);
