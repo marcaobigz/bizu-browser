@@ -20,7 +20,8 @@ export class Shield {
   private pausedSites = new Set<string>();
 
   constructor(
-    private readonly onBlocked: () => void,
+    /** Chamado a cada bloqueio, com o tipo do arquivo (script, image...). */
+    private readonly onBlocked: (requestType: string) => void,
     /** Anota acontecimentos no diário de diagnóstico (veja diagnostics/). */
     private readonly note: (kind: string, text: string) => void = () => {},
   ) {}
@@ -56,7 +57,7 @@ export class Shield {
       // No Electron, tabId é o id do webContents que fez a requisição.
       const count = this.blockedByWebContents.get(request.tabId) ?? 0;
       this.blockedByWebContents.set(request.tabId, count + 1);
-      this.onBlocked();
+      this.onBlocked(request.type);
     });
     blocker.on('request-redirected', (request, result) => {
       this.note('trocado', `${request.type} ${request.url} <= ${result.filter?.toString() ?? '?'}`);

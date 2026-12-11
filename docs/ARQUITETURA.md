@@ -39,6 +39,15 @@ Cada aba roda no seu próprio processo do Chromium. Isso deixa medir a memória 
 - As preferências ficam em `memory-settings.json`, na pasta de dados do app. `memory/settings.ts` confere os valores e calcula as regras do Modo PC fraco (dormir em 5 minutos, limite de 1,5 GB, sem miniaturas). Em computadores com até 4 GB o modo já começa ligado.
 - O painel de memória é parte da interface. Quando ele abre, o `TabManager` encolhe as páginas (`setSidePanelWidth`) para o painel caber à direita, porque a página fica por cima da interface.
 
+## Relatório de economia
+
+- O painel de memória mostra quanto o Bizu poupou desde que foi instalado: anúncios e rastreadores bloqueados, dados que deixaram de ser baixados, tempo de download poupado e RAM liberada por abas dormindo.
+- A cada bloqueio, o `Shield` avisa o tipo do arquivo (script, imagem, vídeo...). `savings/savings.ts` soma 1 bloqueio e um tamanho médio para aquele tipo. O tamanho real é impossível de saber (o arquivo nunca foi baixado), então é uma **estimativa conservadora**, e a interface diz isso.
+- Tempo poupado = dados poupados ÷ 10 Mbit/s (uma conexão 4G comum).
+- Quando uma aba dorme, somamos a memória que ela usava naquele momento.
+- Os totais ficam em `savings.json`, na pasta de dados do app. Para não gravar no disco a cada anúncio, `savings/savings-store.ts` grava no máximo uma vez por minuto e ao fechar.
+- "Copiar para compartilhar" põe um texto curto na área de transferência. Ele tem só os totais, **nunca** os sites visitados.
+
 ## Arquivos principais
 
 | Arquivo | O que faz |
@@ -52,5 +61,7 @@ Cada aba roda no seu próprio processo do Chromium. Isso deixa medir a memória 
 | `src/main/memory/sleep-policy.ts` | Decide quais abas dormem |
 | `src/main/memory/settings.ts` | Preferências de memória e Modo PC fraco |
 | `src/main/memory/settings-store.ts` | Lê e grava as preferências no disco |
+| `src/main/savings/savings.ts` | Contas e textos do relatório de economia |
+| `src/main/savings/savings-store.ts` | Lê e grava o relatório no disco |
 | `src/preload/ui-preload.ts` | API `window.bizu` usada pela interface |
 | `src/ui/` | HTML, CSS e TypeScript da interface |

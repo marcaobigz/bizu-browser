@@ -22,9 +22,11 @@
 
 - 🛡️ **Bloqueia anúncios e rastreadores de forma nativa**, sem extensão e sem depender do Manifest V3. O bloqueio usa o motor do [Ghostery](https://github.com/ghostery/adblocker), compatível com as listas do EasyList e do uBlock Origin.
 - 📊 **Mostra a memória (RAM) de cada aba** direto na barra de abas, além do total do navegador.
+- 💤 **Adormece abas paradas**, tem limite de RAM e um **Modo PC fraco** para computadores com 4 GB.
+- 📈 **Relatório de economia**: quantos anúncios bloqueou, quantos MB você deixou de baixar e quanta RAM foi liberada, com um botão para copiar e compartilhar.
 - 🧹 **Não tem cripto, não tem IA empurrada e não coleta seus dados.**
 
-Planejado para as próximas versões: limite de RAM, abas que adormecem sozinhas, **Modo PC fraco** para computadores com 4 GB, relatório de economia e uma **lista brasileira contra golpes de Pix e boleto**.
+Planejado para as próximas versões: uma **lista brasileira contra golpes de Pix e boleto**.
 
 ## Recursos
 
@@ -35,8 +37,9 @@ Planejado para as próximas versões: limite de RAM, abas que adormecem sozinhas
 | Desligar o escudo em um site | ✅ Funciona |
 | Bloquear avisos de cookies e irritações (liga e desliga no painel) | ✅ Funciona |
 | Memória por aba e total | ✅ Funciona |
-| Abas adormecidas e limite de RAM | 🚧 Em breve |
-| Modo PC fraco | 🗓️ Planejado |
+| Abas adormecidas e limite de RAM | ✅ Funciona |
+| Modo PC fraco | ✅ Funciona |
+| Relatório de economia (com botão de compartilhar) | ✅ Funciona |
 | Lista contra golpes de Pix e boleto | 🗓️ Planejado |
 | Favoritos, histórico e downloads | 🗓️ Planejado |
 
@@ -90,7 +93,8 @@ src/
   main/            processo principal (Node.js)
     tabs/          abas, barra de endereço e segurança das páginas
     shield/        escudo (bloqueio de anúncios)
-    memory/        painel de memória
+    memory/        painel de memória, abas adormecidas e Modo PC fraco
+    savings/       relatório de economia
   preload/         ponte segura entre a interface e o processo principal
   ui/              interface do navegador (HTML, CSS e TypeScript)
 test/              testes automatizados

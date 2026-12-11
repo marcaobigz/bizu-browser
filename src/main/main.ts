@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, Menu, session, shell, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, clipboard, ipcMain, Menu, session, shell, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
 import { writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -12,6 +12,8 @@ import { pickTabsToSleep } from './memory/sleep-policy';
 import { effectiveRules, isLowEndMachine, normalizeSettings } from './memory/settings';
 import { loadSettings, saveSettings } from './memory/settings-store';
 import { EventLog } from './diagnostics/event-log';
+import { SavingsTracker } from './savings/savings-store';
+import { savingsReport, shareText } from './savings/savings';
 
 // Liga a sandbox do Chromium para TODOS os processos de página.
 app.enableSandbox();
@@ -19,8 +21,13 @@ app.enableSandbox();
 let uiWindow: BrowserWindow | null = null;
 let tabs: TabManager | null = null;
 const diagnostics = new EventLog();
+// Criado depois do app ficar pronto (precisa da pasta de dados).
+let savings: SavingsTracker | null = null;
 const shield = new Shield(
-  () => scheduleStats(),
+  (requestType) => {
+    savings?.blocked(requestType);
+    scheduleStats();
+  },
   (kind, text) => diagnostics.add(kind, text),
 );
 
@@ -84,7 +91,12 @@ function registerIpc(): void {
   on('nav:back', () => tabs?.back());
   on('nav:forward', () => tabs?.forward());
   on('nav:reload', () => tabs?.reload());
-  on('tab:sleep', (id) => typeof id === 'number' && void tabs?.sleep(id, effectiveRules(settings).thumbnails));
+  on('tab:sleep', (id) => typeof id === 'number' && void sleepTab(id));
+  on('savings:copy', () => savings && clipboard.writeText(shareText(savings.current, new Date())));
+  on('savings:reset', () => {
+    savings?.reset();
+    scheduleStats();
+  });
   on('panel:set-open', (open) => typeof open === 'boolean' && tabs?.setSidePanelWidth(open ? PANEL_WIDTH : 0));
   on('settings:set', (changes) => {
     // normalizeSettings descarta qualquer valor que não seja uma das opções do painel.
@@ -181,6 +193,7 @@ function sendStats(): void {
     blockedActive: activeProcess ? shield.blockedFor(activeProcess.webContentsId) : 0,
     shieldReady: shield.ready,
     sitePaused: site ? shield.isPaused(site) : false,
+    savings: savings ? savingsReport(savings.current, new Date()) : null,
   });
 }
 
@@ -195,7 +208,14 @@ function checkSleep(byTab: Record<number, number>, totalMb: number): void {
   const rules = effectiveRules(settings);
   const candidates = tabs.activity().map((t) => ({ ...t, memoryMb: byTab[t.id] }));
   const ids = pickTabsToSleep(candidates, { sleepAfterMinutes: rules.sleepAfterMinutes, ramLimitMb: rules.ramLimitMb, totalMb }, now);
-  for (const id of ids) void tabs.sleep(id, rules.thumbnails);
+  for (const id of ids) void sleepTab(id);
+}
+
+/** Adormece uma aba e, se ela dormiu mesmo, conta no relatório de economia. */
+async function sleepTab(id: number): Promise<void> {
+  const memoryMb = lastKnownMb.get(id) ?? 0;
+  const slept = await tabs?.sleep(id, effectiveRules(settings).thumbnails);
+  if (slept) savings?.slept(memoryMb);
 }
 
 /** Manda para a interface as preferências e a memória do computador. */
@@ -267,6 +287,7 @@ app.on('web-contents-created', (_event, contents) => {
 });
 
 app.whenReady().then(async () => {
+  savings = new SavingsTracker();
   registerIpc();
   registerShortcuts();
   createWindow();
@@ -284,6 +305,9 @@ app.whenReady().then(async () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
   });
 });
+
+// Grava o relatório de economia antes de sair (ele fica na memória entre gravações).
+app.on('will-quit', () => savings?.save());
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
