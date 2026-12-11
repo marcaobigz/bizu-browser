@@ -1,9 +1,13 @@
 import { app, BrowserWindow, ipcMain, Menu, session, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
+import os from 'node:os';
 import path from 'node:path';
 import { TabManager, type TabState } from './tabs/tab-manager';
 import { Shield } from './shield/shield';
 import { siteFromUrl } from './shield/site-list';
 import { memoryByTab, totalMemoryMb } from './memory/memory';
+import { pickTabsToSleep } from './memory/sleep-policy';
+import { effectiveRules, isLowEndMachine, normalizeSettings } from './memory/settings';
+import { loadSettings, saveSettings } from './memory/settings-store';
 
 // Liga a sandbox do Chromium para TODOS os processos de página.
 app.enableSandbox();
@@ -11,6 +15,13 @@ app.enableSandbox();
 let uiWindow: BrowserWindow | null = null;
 let tabs: TabManager | null = null;
 const shield = new Shield(() => scheduleStats());
+
+/** Largura do painel de RAM, em pixels. Igual a --panel-width no ui.css. */
+const PANEL_WIDTH = 320;
+/** De quanto em quanto tempo conferimos se alguma aba deve dormir. */
+const SLEEP_CHECK_MS = 10_000;
+
+let settings = loadSettings();
 
 function createWindow(): void {
   uiWindow = new BrowserWindow({
@@ -36,7 +47,10 @@ function createWindow(): void {
   });
 
   void window.loadFile(path.join(__dirname, '..', 'ui', 'index.html'));
-  window.webContents.once('did-finish-load', () => tabs?.create());
+  window.webContents.once('did-finish-load', () => {
+    sendSettings();
+    tabs?.create();
+  });
   window.on('closed', () => {
     uiWindow = null;
     tabs = null;
@@ -61,6 +75,15 @@ function registerIpc(): void {
   on('nav:back', () => tabs?.back());
   on('nav:forward', () => tabs?.forward());
   on('nav:reload', () => tabs?.reload());
+  on('tab:sleep', (id) => typeof id === 'number' && void tabs?.sleep(id, effectiveRules(settings).thumbnails));
+  on('panel:set-open', (open) => typeof open === 'boolean' && tabs?.setSidePanelWidth(open ? PANEL_WIDTH : 0));
+  on('settings:set', (changes) => {
+    // normalizeSettings descarta qualquer valor que não seja uma das opções do painel.
+    settings = normalizeSettings(changes, settings);
+    saveSettings(settings);
+    sendSettings();
+    scheduleStats();
+  });
   on('shield:toggle', () => {
     const site = siteFromUrl(tabs?.activeUrl() ?? '');
     if (site && shield.ready) {
@@ -104,21 +127,63 @@ function scheduleStats(): void {
   }, 250);
 }
 
+/** Última memória conhecida de cada aba (MB). Serve para saber quanto a aba dormindo poupou. */
+const lastKnownMb = new Map<number, number>();
+let lastSleepCheck = 0;
+
 function sendStats(): void {
   if (!uiWindow || uiWindow.isDestroyed() || !tabs) return;
   const metrics = app.getAppMetrics().map((m) => ({ pid: m.pid, workingSetSizeKb: m.memory.workingSetSize }));
   const processes = tabs.processIds();
-  const active = tabs.states().find((t) => t.active);
+  const states = tabs.states();
+  const active = states.find((t) => t.active);
   const activeProcess = processes.find((p) => p.tabId === active?.id);
   const site = siteFromUrl(active?.url ?? '');
+  const byTab = memoryByTab(processes, metrics);
+  const totalMb = totalMemoryMb(metrics);
+  const rules = effectiveRules(settings);
+
+  for (const [id, mb] of Object.entries(byTab)) lastKnownMb.set(Number(id), mb);
+  let savedMb = 0;
+  for (const tab of states) if (tab.sleeping) savedMb += lastKnownMb.get(tab.id) ?? 0;
+
+  checkSleep(byTab, totalMb);
 
   uiWindow.webContents.send('stats:update', {
-    memoryByTab: memoryByTab(processes, metrics),
-    totalMb: totalMemoryMb(metrics),
+    memoryByTab: byTab,
+    totalMb,
+    savedMb,
+    ramLimitMb: rules.ramLimitMb,
     blockedTotal: shield.totalBlocked,
     blockedActive: activeProcess ? shield.blockedFor(activeProcess.webContentsId) : 0,
     shieldReady: shield.ready,
     sitePaused: site ? shield.isPaused(site) : false,
+  });
+}
+
+/** Adormece as abas paradas há muito tempo ou que fazem passar do limite de RAM. */
+function checkSleep(byTab: Record<number, number>, totalMb: number): void {
+  const now = Date.now();
+  // Depois de adormecer, a memória leva alguns segundos para cair na medição.
+  // Esperar evita adormecer abas demais por causa de um número atrasado.
+  if (!tabs || now - lastSleepCheck < SLEEP_CHECK_MS) return;
+  lastSleepCheck = now;
+
+  const rules = effectiveRules(settings);
+  const candidates = tabs.activity().map((t) => ({ ...t, memoryMb: byTab[t.id] }));
+  const ids = pickTabsToSleep(candidates, { sleepAfterMinutes: rules.sleepAfterMinutes, ramLimitMb: rules.ramLimitMb, totalMb }, now);
+  for (const id of ids) void tabs.sleep(id, rules.thumbnails);
+}
+
+/** Manda para a interface as preferências e a memória do computador. */
+function sendSettings(): void {
+  if (!uiWindow || uiWindow.isDestroyed()) return;
+  const totalBytes = os.totalmem();
+  uiWindow.webContents.send('settings:update', {
+    settings,
+    effective: effectiveRules(settings),
+    machineMemoryGb: Math.round((totalBytes / 1024 ** 3) * 10) / 10,
+    lowEndSuggested: isLowEndMachine(totalBytes),
   });
 }
 

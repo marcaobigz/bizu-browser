@@ -13,11 +13,31 @@ export interface TabState {
   canGoBack: boolean;
   canGoForward: boolean;
   active: boolean;
+  /** Aba adormecida: o processo foi fechado para liberar memória. */
+  sleeping: boolean;
+  /** Miniatura (data:image/jpeg) tirada antes de dormir, se houver. */
+  thumbnail: string | null;
 }
 
 interface Tab {
   id: number;
-  view: WebContentsView;
+  /** null quando a aba está dormindo (sem processo). */
+  view: WebContentsView | null;
+  /** Momento em que a pessoa usou a aba pela última vez (Date.now()). */
+  lastActiveAt: number;
+  /** Guardados quando a aba dorme, para mostrar e para acordar. */
+  savedUrl: string;
+  savedTitle: string;
+  thumbnail: string | null;
+}
+
+/** Informações que a regra de "quem dorme" precisa saber de cada aba. */
+export interface TabActivity {
+  id: number;
+  active: boolean;
+  sleeping: boolean;
+  audible: boolean;
+  lastActiveAt: number;
 }
 
 /**
@@ -28,6 +48,8 @@ export class TabManager {
   private tabs: Tab[] = [];
   private activeId: number | null = null;
   private nextId = 1;
+  /** Largura (px) reservada à direita para o painel de RAM. 0 = fechado. */
+  private sidePanelWidth = 0;
 
   constructor(
     private readonly window: BaseWindow,
@@ -37,9 +59,19 @@ export class TabManager {
   }
 
   create(input = 'https://duckduckgo.com'): number {
-    const view = new WebContentsView({ webPreferences: tabWebPreferences() });
-    const tab: Tab = { id: this.nextId++, view };
+    const tab: Tab = { id: this.nextId++, view: null, lastActiveAt: Date.now(), savedUrl: '', savedTitle: '', thumbnail: null };
     this.tabs.push(tab);
+    const view = this.attachView(tab);
+    this.activate(tab.id);
+    void view.webContents.loadURL(normalizeInput(input));
+    return tab.id;
+  }
+
+  /** Cria o processo (WebContentsView) de uma aba e liga os eventos. */
+  private attachView(tab: Tab): WebContentsView {
+    const view = new WebContentsView({ webPreferences: tabWebPreferences() });
+    tab.view = view;
+    view.setVisible(false);
     this.window.contentView.addChildView(view);
 
     const wc = view.webContents;
@@ -64,17 +96,78 @@ export class TabManager {
       }
     });
 
-    this.activate(tab.id);
-    void wc.loadURL(normalizeInput(input));
-    return tab.id;
+    // Som começou ou parou: avisa (a regra de dormir respeita abas com som).
+    wc.on('audio-state-changed', emit);
+    return view;
+  }
+
+  /**
+   * Adormece a aba: guarda endereço, título e (opcional) uma miniatura,
+   * e fecha o processo. A aba ativa e abas tocando som não dormem.
+   */
+  async sleep(id: number, withThumbnail = true): Promise<void> {
+    const tab = this.find(id);
+    if (!tab?.view || tab.id === this.activeId) return;
+    const view = tab.view;
+    const wc = view.webContents;
+    if (wc.isDestroyed() || wc.isCurrentlyAudible()) return;
+
+    tab.savedUrl = wc.getURL();
+    tab.savedTitle = wc.getTitle() || 'Nova aba';
+    tab.thumbnail = null;
+    if (withThumbnail) {
+      try {
+        // Miniatura pequena em JPEG: ocupa poucos KB, bem menos que o processo.
+        const image = await wc.capturePage();
+        if (!image.isEmpty()) {
+          tab.thumbnail = 'data:image/jpeg;base64,' + image.resize({ width: 240 }).toJPEG(60).toString('base64');
+        }
+      } catch {
+        // Sem miniatura não tem problema: a aba dorme mesmo assim.
+      }
+    }
+
+    // Enquanto tirávamos a foto, a pessoa pode ter aberto ou fechado a aba.
+    if (tab.view !== view || tab.id === this.activeId || !this.find(id)) return;
+    tab.view = null;
+    this.window.contentView.removeChildView(view);
+    wc.close();
+    this.emit();
+  }
+
+  /** Acorda a aba: cria um processo novo e carrega o endereço guardado. */
+  private wake(tab: Tab): void {
+    const view = this.attachView(tab);
+    const url = isAllowedTabUrl(tab.savedUrl) ? tab.savedUrl : 'about:blank';
+    tab.thumbnail = null;
+    void view.webContents.loadURL(url);
+  }
+
+  /** Dados de uso de cada aba, para decidir quem dorme. */
+  activity(): TabActivity[] {
+    return this.tabs.map((t) => ({
+      id: t.id,
+      active: t.id === this.activeId,
+      sleeping: t.view === null,
+      audible: t.view !== null && !t.view.webContents.isDestroyed() && t.view.webContents.isCurrentlyAudible(),
+      lastActiveAt: t.lastActiveAt,
+    }));
+  }
+
+  /** Abre ou fecha o espaço do painel de RAM à direita das páginas. */
+  setSidePanelWidth(width: number): void {
+    this.sidePanelWidth = Math.max(0, Math.round(width));
+    this.layout();
   }
 
   close(id: number): void {
     const index = this.tabs.findIndex((t) => t.id === id);
     if (index === -1) return;
     const [tab] = this.tabs.splice(index, 1);
-    this.window.contentView.removeChildView(tab.view);
-    tab.view.webContents.close();
+    if (tab.view) {
+      this.window.contentView.removeChildView(tab.view);
+      tab.view.webContents.close();
+    }
 
     if (this.tabs.length === 0) {
       this.create();
@@ -89,29 +182,34 @@ export class TabManager {
   }
 
   activate(id: number): void {
-    if (!this.find(id)) return;
+    const target = this.find(id);
+    if (!target) return;
+    const now = Date.now();
+    const previous = this.active();
+    if (previous) previous.lastActiveAt = now; // a aba que deixamos de ver
+    target.lastActiveAt = now;
     this.activeId = id;
-    for (const tab of this.tabs) tab.view.setVisible(tab.id === id);
+    if (!target.view) this.wake(target);
+    for (const tab of this.tabs) tab.view?.setVisible(tab.id === id);
     this.layout();
-    this.active()?.view.webContents.focus();
+    target.view?.webContents.focus();
     this.emit();
   }
 
   navigate(input: string): void {
-    const tab = this.active();
-    if (tab) void tab.view.webContents.loadURL(normalizeInput(input));
+    void this.active()?.view?.webContents.loadURL(normalizeInput(input));
   }
 
   back(): void {
-    this.active()?.view.webContents.navigationHistory.goBack();
+    this.active()?.view?.webContents.navigationHistory.goBack();
   }
 
   forward(): void {
-    this.active()?.view.webContents.navigationHistory.goForward();
+    this.active()?.view?.webContents.navigationHistory.goForward();
   }
 
   reload(): void {
-    this.active()?.view.webContents.reload();
+    this.active()?.view?.webContents.reload();
   }
 
   closeActive(): void {
@@ -119,22 +217,35 @@ export class TabManager {
   }
 
   activeUrl(): string | null {
-    return this.active()?.view.webContents.getURL() ?? null;
+    return this.active()?.view?.webContents.getURL() ?? null;
   }
 
   /** Lista de [id da aba, pid do processo] usada pelo painel de memória. */
   processIds(): Array<{ tabId: number; webContentsId: number; pid: number }> {
-    return this.tabs
-      .filter((t) => !t.view.webContents.isDestroyed())
-      .map((t) => ({
-        tabId: t.id,
-        webContentsId: t.view.webContents.id,
-        pid: t.view.webContents.getOSProcessId(),
-      }));
+    const result: Array<{ tabId: number; webContentsId: number; pid: number }> = [];
+    for (const t of this.tabs) {
+      const wc = t.view?.webContents;
+      if (!wc || wc.isDestroyed()) continue; // aba dormindo não tem processo
+      result.push({ tabId: t.id, webContentsId: wc.id, pid: wc.getOSProcessId() });
+    }
+    return result;
   }
 
   states(): TabState[] {
-    return this.tabs.map(({ id, view }) => {
+    return this.tabs.map(({ id, view, savedUrl, savedTitle, thumbnail }) => {
+      if (!view || view.webContents.isDestroyed()) {
+        return {
+          id,
+          title: savedTitle || 'Nova aba',
+          url: savedUrl,
+          loading: false,
+          canGoBack: false,
+          canGoForward: false,
+          active: id === this.activeId,
+          sleeping: true,
+          thumbnail,
+        };
+      }
       const wc = view.webContents;
       return {
         id,
@@ -144,14 +255,17 @@ export class TabManager {
         canGoBack: wc.navigationHistory.canGoBack(),
         canGoForward: wc.navigationHistory.canGoForward(),
         active: id === this.activeId,
+        sleeping: false,
+        thumbnail: null,
       };
     });
   }
 
   private layout(): void {
     const { width, height } = this.window.getContentBounds();
+    const pageWidth = Math.max(0, width - this.sidePanelWidth);
     for (const tab of this.tabs) {
-      tab.view.setBounds({ x: 0, y: TOOLBAR_HEIGHT, width, height: Math.max(0, height - TOOLBAR_HEIGHT) });
+      tab.view?.setBounds({ x: 0, y: TOOLBAR_HEIGHT, width: pageWidth, height: Math.max(0, height - TOOLBAR_HEIGHT) });
     }
   }
 
