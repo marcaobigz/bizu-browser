@@ -10,7 +10,8 @@
     "typecheck": "tsc -p . --noEmit",
     "dist": "npm run build && electron-builder",
     "dist:win": "npm run build && electron-builder --win",
-    "dist:linux": "npm run build && electron-builder --linux"
+    "dist:linux": "npm run build && electron-builder --linux",
+    "e2e": "node e2e/run.mjs"
   },
   "keywords": [
     "browser",
@@ -29,6 +30,7 @@
     "@types/node": "^22.20.8",
     "electron": "^45.7.0",
     "electron-builder": "^26.18.0",
+    "playwright-core": "^1.66.0",
     "typescript": "^5.9.3"
   },
   "private": true,
