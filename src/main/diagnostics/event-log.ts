@@ -18,7 +18,7 @@ export interface LogEntry {
 }
 
 /** Textos maiores que isto são cortados (URLs de vídeo podem ser enormes). */
-export const MAX_TEXT = 300;
+export const MAX_TEXT = 1500;
 
 export class EventLog {
   private entries: LogEntry[] = [];

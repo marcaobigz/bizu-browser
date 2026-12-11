@@ -50,12 +50,16 @@ export class TabManager {
   private nextId = 1;
   /** Largura (px) reservada à direita para o painel de RAM. 0 = fechado. */
   private sidePanelWidth = 0;
+  private closed = false;
 
   constructor(
     private readonly window: BaseWindow,
     private readonly onChange: (tabs: TabState[]) => void,
   ) {
     window.on('resize', () => this.layout());
+    // Ao fechar a janela, as abas são destruídas mas ainda disparam alguns
+    // eventos (parou de carregar, som...). Depois disso, não avisamos mais nada.
+    window.on('closed', () => (this.closed = true));
   }
 
   create(input = 'https://duckduckgo.com'): number {
@@ -149,7 +153,7 @@ export class TabManager {
       id: t.id,
       active: t.id === this.activeId,
       sleeping: t.view === null,
-      audible: t.view !== null && !t.view.webContents.isDestroyed() && t.view.webContents.isCurrentlyAudible(),
+      audible: liveContents(t.view)?.isCurrentlyAudible() ?? false,
       lastActiveAt: t.lastActiveAt,
     }));
   }
@@ -224,8 +228,8 @@ export class TabManager {
   processIds(): Array<{ tabId: number; webContentsId: number; pid: number }> {
     const result: Array<{ tabId: number; webContentsId: number; pid: number }> = [];
     for (const t of this.tabs) {
-      const wc = t.view?.webContents;
-      if (!wc || wc.isDestroyed()) continue; // aba dormindo não tem processo
+      const wc = liveContents(t.view);
+      if (!wc) continue; // aba dormindo não tem processo
       result.push({ tabId: t.id, webContentsId: wc.id, pid: wc.getOSProcessId() });
     }
     return result;
@@ -233,7 +237,8 @@ export class TabManager {
 
   states(): TabState[] {
     return this.tabs.map(({ id, view, savedUrl, savedTitle, thumbnail }) => {
-      if (!view || view.webContents.isDestroyed()) {
+      const wc = liveContents(view);
+      if (!wc) {
         return {
           id,
           title: savedTitle || 'Nova aba',
@@ -246,7 +251,6 @@ export class TabManager {
           thumbnail,
         };
       }
-      const wc = view.webContents;
       return {
         id,
         title: wc.getTitle() || 'Nova aba',
@@ -278,6 +282,17 @@ export class TabManager {
   }
 
   private emit(): void {
+    if (this.closed || this.window.isDestroyed()) return;
     this.onChange(this.states());
   }
+}
+
+/**
+ * O webContents de uma aba, se ele ainda existe. Quando a janela fecha, a
+ * view é destruída e `view.webContents` pode virar undefined: foi isso que
+ * causou o erro "Cannot read properties of undefined (reading 'isDestroyed')".
+ */
+function liveContents(view: WebContentsView | null): Electron.WebContents | null {
+  const wc = view?.webContents;
+  return wc && !wc.isDestroyed() ? wc : null;
 }
