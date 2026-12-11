@@ -17,10 +17,9 @@ export const SCAM_REPORT_URL = 'https://github.com/marcaobigz/bizu-golpes-br/iss
 
 /**
  * Receptor de denúncias anônimas (Cloudflare Worker do bizu-golpes-br,
- * pasta denuncias/). Vazio enquanto ele não foi publicado: aí o Bizu só
- * oferece denunciar pelo GitHub.
+ * pasta denuncias/). Se ficar vazio, o Bizu só oferece denunciar pelo GitHub.
  */
-export const SCAM_REPORT_ENDPOINT = '';
+export const SCAM_REPORT_ENDPOINT = 'https://bizu-denuncias.pressao-mundial-loggi.workers.dev/denuncia';
 
 /** Tamanho máximo do texto livre da denúncia (o Worker corta no mesmo ponto). */
 export const SCAM_REPORT_MAX_TEXT = 1000;
