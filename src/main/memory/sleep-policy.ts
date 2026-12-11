@@ -16,6 +16,8 @@ export interface SleepCandidate {
   sleeping: boolean;
   /** Tocando som (música, vídeo, chamada)? Dormir cortaria o som. */
   audible: boolean;
+  /** Aba fixada (e-mail, música...) fica sempre acordada. */
+  pinned?: boolean;
   /** Momento (em ms, como Date.now()) em que a aba foi usada pela última vez. */
   lastActiveAt: number;
   /** Memória atual da aba em MB, se já soubermos. */
@@ -40,7 +42,7 @@ export const LIMIT_GRACE_MINUTES = 2;
 
 /** Devolve os ids das abas que devem dormir agora. */
 export function pickTabsToSleep(tabs: SleepCandidate[], rules: SleepRules, now: number): number[] {
-  const canSleep = tabs.filter((t) => !t.active && !t.sleeping && !t.audible);
+  const canSleep = tabs.filter((t) => !t.active && !t.sleeping && !t.audible && !t.pinned);
   const chosen = new Set<number>();
 
   // 1) Por tempo: abas paradas há mais de X minutos.
