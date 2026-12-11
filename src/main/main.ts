@@ -1,11 +1,11 @@
-import { app, BrowserWindow, clipboard, ipcMain, Menu, session, shell, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, clipboard, ipcMain, Menu, net, session, shell, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
 import { writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { TabManager, type TabState } from './tabs/tab-manager';
 import { Shield } from './shield/shield';
 import { ScamGuard } from './shield/scam-guard';
-import { SCAM_REPORT_URL, scamReportUrl } from './shield/scam-list';
+import { buildScamReport, SCAM_REPORT_ENDPOINT, SCAM_REPORT_URL, scamReportUrl } from './shield/scam-list';
 import { siteFromUrl } from './shield/site-list';
 import { listSetFor, normalizeShieldSettings } from './shield/shield-settings';
 import { loadShieldSettings, saveShieldSettings } from './shield/shield-settings-store';
@@ -114,6 +114,7 @@ function registerIpc(): void {
   on('scam:proceed', (id) => typeof id === 'number' && tabs?.openScamAnyway(id, (domain) => scamGuard.allow(domain)));
   on('scam:report', () => tabs?.create(SCAM_REPORT_URL));
   on('scam:report-site', () => reportScamSite());
+  on('scam:send-report', (form) => void sendScamReport(form));
   on('panel:set-open', (open) => typeof open === 'boolean' && tabs?.setSidePanelWidth(open ? PANEL_WIDTH : 0));
   on('settings:set', (changes) => {
     // normalizeSettings descarta qualquer valor que não seja uma das opções do painel.
@@ -152,6 +153,32 @@ function registerIpc(): void {
 function reportScamSite(): void {
   const url = scamReportUrl(tabs?.activeUrl() ?? '');
   if (url) tabs?.create(url);
+}
+
+/**
+ * Denúncia anônima: manda para o receptor do bizu-golpes-br só o domínio da
+ * página e o que a pessoa escolheu no formulário. A resposta volta para a
+ * interface, que mostra se deu certo.
+ */
+async function sendScamReport(form: unknown): Promise<void> {
+  const reply = (ok: boolean, message: string) => uiWindow?.webContents.send('scam:report-result', { ok, message });
+  const report = buildScamReport(tabs?.activeUrl() ?? '', form);
+  if (!report) return reply(false, 'Abra o site que você quer denunciar e tente de novo.');
+  if (!SCAM_REPORT_ENDPOINT) return reply(false, 'A denúncia sem conta ainda não está ligada nesta versão. Use o link do GitHub abaixo.');
+  try {
+    const response = await net.fetch(SCAM_REPORT_ENDPOINT, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(report),
+      signal: AbortSignal.timeout(15_000),
+    });
+    const answer = (await response.json().catch(() => ({}))) as { mensagem?: unknown };
+    const message = typeof answer.mensagem === 'string' ? answer.mensagem.slice(0, 200) : `Erro ${response.status}.`;
+    reply(response.ok, message);
+    diagnostics.add('denúncia', `${report.endereco}: ${response.status}`);
+  } catch {
+    reply(false, 'Sem conexão com o servidor de denúncias. Tente de novo mais tarde.');
+  }
 }
 
 /** Atalhos de teclado. O menu fica escondido, mas os atalhos funcionam. */

@@ -55,7 +55,7 @@ Cada aba roda no seu próprio processo do Chromium. Isso deixa medir a memória 
 - `shield/scam-guard.ts` baixa a lista uma vez por dia e guarda em `golpes-br.txt` na pasta de dados. Sem internet, usa esse arquivo. `golpe-teste.invalid` está sempre bloqueado, para testar.
 - Antes de cada página abrir, o `Shield` pergunta ao `ScamGuard`. Se for golpe, a página **nem é pedida** e o `TabManager` esconde a aba. A interface, que fica por baixo das páginas, mostra o aviso no lugar dela.
 - O aviso é desenhado pela interface (não pela página), então um site não consegue imitar nem clicar nos botões dele. "Abrir mesmo assim" libera aquele site só até fechar o Bizu.
-- **Denunciar golpe** (painel, seção Escudo, ou menu): abre numa aba nova o formulário de denúncia do bizu-golpes-br já com o domínio da página (`scamReportUrl()`). Vai só o domínio, nunca o caminho e os parâmetros do link, que podem ter dados pessoais. Nada é enviado até a pessoa conferir e enviar no GitHub. Lá, um robô faz a triagem e uma pessoa decide se o site entra na lista.
+- **Denunciar golpe** (painel, seção Escudo): um formulário curto (tipo de golpe, onde chegou o link, texto opcional). O processo principal monta a denúncia com `buildScamReport()` (só o domínio da aba ativa, nunca o link inteiro) e manda para o receptor de denúncias anônimas do bizu-golpes-br (`SCAM_REPORT_ENDPOINT`, um Cloudflare Worker grátis). Ele abre a issue no lugar da pessoa, que **não precisa de conta no GitHub**. Quem tem conta pode usar o link "Denuncie por lá" (`scamReportUrl()`), que abre o formulário do GitHub já preenchido. Lá, um robô faz a triagem e uma pessoa decide se o site entra na lista.
 
 ## Arquivos principais
 

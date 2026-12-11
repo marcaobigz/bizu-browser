@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseScamList, scamDomainFor, scamReportUrl, SCAM_TEST_DOMAIN } from '../src/main/shield/scam-list';
+import { buildScamReport, parseScamList, scamDomainFor, scamReportUrl, SCAM_TEST_DOMAIN } from '../src/main/shield/scam-list';
 
 const LIST = [
   '! Title: Bizu Golpes BR',
@@ -60,4 +60,22 @@ test('não denuncia páginas que não são sites', () => {
   assert.equal(scamReportUrl('file:///C:/x.html'), null);
   assert.equal(scamReportUrl('http://localhost:3000/'), null);
   assert.equal(scamReportUrl('não é url'), null);
+});
+
+test('denúncia anônima leva só o domínio e os campos do formulário', () => {
+  const form = { tipo: 'Pix falso', canal: 'SMS', descricao: '  pediu Pix  ' };
+  assert.deepEqual(buildScamReport('https://www.Pix-Falso.com.br/pagar?cpf=123', form), {
+    endereco: 'pix-falso.com.br',
+    tipo: 'Pix falso',
+    canal: 'SMS',
+    descricao: 'pediu Pix',
+  });
+  assert.equal(buildScamReport('https://pix-falso.com.br/', { ...form, descricao: 'x'.repeat(5000) })?.descricao.length, 1000);
+});
+
+test('denúncia anônima recusa página que não é site e campos estranhos', () => {
+  const form = { tipo: 'Pix falso', canal: 'SMS', descricao: '' };
+  assert.equal(buildScamReport('about:blank', form), null);
+  assert.equal(buildScamReport('https://a.com/', null), null);
+  assert.equal(buildScamReport('https://a.com/', { ...form, tipo: 42 }), null);
 });
