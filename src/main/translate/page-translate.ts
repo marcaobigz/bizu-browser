@@ -69,6 +69,7 @@ export function applyScript(start: number, translated: string[]): string {
   const state = window.__bizuTranslation;
   if (!state) return false;
   const parser = new DOMParser();
+  const join = (a, b) => (a.trim() && b.trim() ? a.replace(/\\s+$/, '') + ' ' + b.replace(/^\\s+/, '') : a + b);
   translated.forEach((html, k) => {
     const nodes = state.blocks[start + k];
     if (!nodes) return;
@@ -78,11 +79,14 @@ export function applyScript(start: number, translated: string[]): string {
     for (const child of doc.body.childNodes) {
       const n = child.nodeType === 1 ? Number(child.getAttribute('data-n')) : NaN;
       const text = child.textContent || '';
+      // O tradutor pode mudar a ordem das palavras e devolver o mesmo pedaço
+      // mais de uma vez (ex.: "família" antes e "(gato)" depois de "Felidae").
+      // Juntamos as partes com espaço para não grudar palavras.
       if (Number.isInteger(n) && n >= 0 && n < nodes.length) {
-        texts[n] += text;
+        texts[n] = join(texts[n], text);
         last = n;
       } else if (text.trim()) {
-        texts[last] += text;
+        texts[last] = join(texts[last], text);
       }
     }
     nodes.forEach((node, i) => {
