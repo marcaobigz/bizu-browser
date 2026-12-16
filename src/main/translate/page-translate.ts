@@ -154,7 +154,7 @@ export function arrangeBlock(segments: Segment[], nodes: NodeInfo[], topCount: n
 
 /** Filhos que podem mudar de lugar dentro de um parágrafo. */
 const INLINE_TAGS = ['A', 'B', 'I', 'EM', 'STRONG', 'SPAN', 'SMALL', 'ABBR', 'U', 'MARK', 'CITE', 'Q', 'SUP', 'SUB', 'S', 'DFN', 'TIME'];
-const EMPTY_TAGS = ['BR', 'IMG', 'WBR'];
+const EMPTY_TAGS = ['BR', 'IMG', 'WBR', 'STYLE', 'LINK', 'META'];
 
 /**
  * Roda dentro da página (mundo isolado). Lê o HTML traduzido num documento
@@ -191,24 +191,45 @@ function applyInPage(start: number, translated: string[], arrange: typeof arrang
       while (t.parentNode && t.parentNode !== root) t = t.parentNode;
       return t.parentNode === root ? tops.indexOf(t as ChildNode) : -1;
     };
-    const infos = nodes.map((node) => {
-      const original = remember(node);
-      return { lead: /^\s/.test(original), tail: /\s$/.test(original), top: topOf(node) };
+    const letters = /\p{L}/u;
+    // Filhos sem letras (notas como "[3]", que a Wikipédia quebra em vários
+    // pedaços) não mudam de lugar: acompanham o texto que vinha antes.
+    const active: number[] = [];
+    nodes.forEach((node, n) => {
+      const top = tops[topOf(node)];
+      if (!top || top === node || letters.test(top.textContent || '')) active.push(n);
     });
+    const newIndex = new Map(active.map((n, i) => [n, i]));
+    const infos = active.map((n) => {
+      const original = remember(nodes[n]);
+      return { lead: /^\s/.test(original), tail: /\s$/.test(original), top: topOf(nodes[n]) };
+    });
+    const activeTops = new Set(infos.map((i) => i.top));
     const simple =
-      infos.every((info, n) => {
+      infos.every((info, i) => {
         const top = tops[info.top];
-        return info.top >= 0 && (top === nodes[n] || (top.nodeType === 1 && inline.has((top as Element).tagName) && top.textContent === nodes[n].nodeValue));
+        const node = nodes[active[i]];
+        return info.top >= 0 && (top === node || (top.nodeType === 1 && inline.has((top as Element).tagName) && top.textContent === node.nodeValue));
       }) &&
-      new Set(infos.map((i) => i.top)).size === infos.length &&
-      tops.every((t) => t.nodeType === 3 || (t.nodeType === 1 && (inline.has((t as Element).tagName) || empty.has((t as Element).tagName))));
-    const plan = simple ? arrange(segments, infos, tops.length) : null;
+      activeTops.size === infos.length &&
+      tops.every(
+        (t, i) =>
+          activeTops.has(i) ||
+          t.nodeType === 3 ||
+          t.nodeType === 8 || // comentário
+          (t.nodeType === 1 && empty.has((t as Element).tagName)) || // <br>, <img>, <style>...
+          (t.nodeType === 1 && inline.has((t as Element).tagName) && !letters.test(t.textContent || '')),
+      );
+    const activeSegments = segments
+      .filter((seg) => seg.n === null || newIndex.has(seg.n))
+      .map((seg) => ({ n: seg.n === null ? null : (newIndex.get(seg.n) as number), text: seg.text }));
+    const plan = simple ? arrange(activeSegments, infos, tops.length) : null;
     if (plan) {
       if (!state.rebuilt.has(root)) state.rebuilt.set(root, tops);
       const children: Node[] = [];
       for (const item of plan) {
         if (item.kind === 'node') {
-          nodes[item.n].nodeValue = item.text;
+          nodes[active[item.n]].nodeValue = item.text;
           children.push(tops[infos[item.n].top]);
         } else if (item.kind === 'text') {
           children.push(document.createTextNode(item.text));
