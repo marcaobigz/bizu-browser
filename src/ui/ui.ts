@@ -42,6 +42,10 @@ let lastSettings: SettingsInfo | null = null;
 /** Painel aberto na lateral (null = nenhum). Controlado por ui-panels.ts. */
 let openPanel: string | null = null;
 let findOpen = false;
+const suggestionsEl = $<HTMLUListElement>('suggestions');
+let suggestions: Suggestion[] = [];
+let selectedSuggestion = -1;
+let typed = '';
 /** Abas (id:endereço) em que a pessoa fechou a faixa de tradução. */
 const translateDismissed = new Set<string>();
 
@@ -87,10 +91,12 @@ function updateLayout(): void {
   document.documentElement.style.setProperty('--page-left', `${left}px`);
   document.documentElement.style.setProperty('--bars-top', `${(vertical ? 0 : SIZES.tabstrip) + SIZES.toolbar}px`);
   document.documentElement.style.setProperty('--side-left', `${SIZES.rail + (vertical ? SIZES.vtabs : 0)}px`);
-  const key = `${top}:${left}`;
+  // A lista de sugestões só empurra a página (o resto da interface fica no lugar).
+  const pageTop = top + suggestionsHeight();
+  const key = `${pageTop}:${left}`;
   if (key !== lastLayout) {
     lastLayout = key;
-    api.setLayout({ top, left });
+    api.setLayout({ top: pageTop, left });
   }
 }
 
@@ -464,17 +470,92 @@ function focusAddress(): void {
 
 // --- Botões da barra ---------------------------------------------------------
 
+// --- Sugestões da barra de endereço --------------------------------------------
+// A página fica por cima da interface; por isso, enquanto a lista está aberta,
+// a página desce (updateLayout soma a altura da lista) em vez de cobri-la.
+
+
+function suggestionsHeight(): number {
+  return suggestionsEl.hidden ? 0 : suggestions.length * 30 + 12;
+}
+
+function renderSuggestions(): void {
+  const open = suggestions.length > 0 && document.activeElement === addressEl;
+  suggestionsEl.replaceChildren(
+    ...suggestions.map((s, i) => {
+      const li = document.createElement('li');
+      li.setAttribute('role', 'option');
+      li.classList.toggle('selected', i === selectedSuggestion);
+      const kind = document.createElement('span');
+      kind.className = `kind ${s.kind}`;
+      kind.textContent = s.kind === 'bookmark' ? '★' : '🕘';
+      const title = document.createElement('span');
+      title.className = 's-title';
+      title.textContent = s.title || s.url;
+      const url = document.createElement('span');
+      url.className = 's-url';
+      url.textContent = s.url.replace(/^https?:\/\/(www\.)?/, '');
+      li.append(kind, title, url);
+      // mousedown (e não click): o clique tiraria o foco da barra antes.
+      li.addEventListener('mousedown', (event) => {
+        event.preventDefault();
+        goTo(s.url);
+      });
+      return li;
+    }),
+  );
+  suggestionsEl.hidden = !open;
+  updateLayout();
+}
+
+function closeSuggestions(): void {
+  suggestions = [];
+  selectedSuggestion = -1;
+  renderSuggestions();
+}
+
+function goTo(text: string): void {
+  closeSuggestions();
+  api.go(text);
+  addressEl.blur();
+}
+
+api.onSuggestions(({ query, items }) => {
+  if (query !== addressEl.value || document.activeElement !== addressEl) return; // resposta atrasada
+  suggestions = items;
+  selectedSuggestion = -1;
+  renderSuggestions();
+});
+
 $('address-form').addEventListener('submit', (event) => {
   event.preventDefault();
   if (addressEl.value.trim() === '') return;
-  api.go(addressEl.value);
-  addressEl.blur();
+  goTo(addressEl.value);
 });
 addressEl.addEventListener('focus', () => addressEl.select());
+addressEl.addEventListener('blur', () => closeSuggestions());
+addressEl.addEventListener('input', () => {
+  typed = addressEl.value;
+  if (typed.trim()) api.querySuggestions(typed);
+  else closeSuggestions();
+});
 addressEl.addEventListener('keydown', (event) => {
   if (event.key === 'Escape') {
+    if (suggestions.length) {
+      addressEl.value = typed;
+      closeSuggestions();
+      return;
+    }
     addressEl.value = activeTab()?.url ?? '';
     addressEl.blur();
+  }
+  if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && suggestions.length) {
+    event.preventDefault();
+    const step = event.key === 'ArrowDown' ? 1 : -1;
+    // -1 = o que a pessoa digitou.
+    selectedSuggestion = ((selectedSuggestion + 1 + step + suggestions.length + 1) % (suggestions.length + 1)) - 1;
+    addressEl.value = selectedSuggestion >= 0 ? suggestions[selectedSuggestion].url : typed;
+    renderSuggestions();
   }
 });
 $('new-tab').addEventListener('click', () => api.newTab());

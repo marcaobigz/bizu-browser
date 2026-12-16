@@ -60,6 +60,7 @@ Cada aba roda no seu próprio processo do Chromium. Isso deixa medir a memória 
 ## Histórico, favoritos e downloads
 
 - Cada um tem uma parte pura com teste (`history.ts`, `bookmarks.ts`, `downloads.ts`) e um "store" que grava um JSON na pasta de dados. `storage/json-file.ts` grava num arquivo temporário e troca de nome, para não corromper o arquivo se o PC desligar no meio.
+- Enquanto você digita na barra de endereço, `history/suggestions.ts` sugere páginas do histórico e dos favoritos. A página desce enquanto a lista está aberta, porque ela fica por cima da interface.
 - O histórico junta visitas à mesma página em menos de 30 minutos e guarda até 90 dias. A nova aba mostra os sites mais visitados a partir dele.
 - Favoritos podem ser importados do Chrome ou do Edge (lê o arquivo `Bookmarks` do perfil padrão, só leitura).
 - Downloads: o `DownloadManager` escuta `will-download`, salva na pasta Downloads com nome único (`foto (2).jpg`) e mostra o progresso no painel e no ícone da barra de tarefas.
@@ -71,6 +72,7 @@ Cada aba roda no seu próprio processo do Chromium. Isso deixa medir a memória 
 - `translate/translator-host.ts` abre um processo separado (`utilityProcess`) só quando alguém pede tradução e fecha depois de 1 minuto parado. Assim o motor não gasta RAM quando ninguém usa.
 - `translate/translator-process.mjs` baixa o modelo na primeira vez (cerca de 20 MB por idioma), confere o sha256 e guarda em `translation-models/`. Idiomas sem modelo direto para o português passam pelo inglês.
 - `translate/page-translate.ts` lê os textos da página num mundo isolado, manda para o tradutor em blocos e troca só o texto (nunca HTML). "Mostrar original" desfaz.
+- O tradutor muda a ordem das palavras ("the Felidae family" vira "a família Felidae"). Em parágrafos simples (texto, links, negrito), `arrangeBlock()` decide a ordem nova e os links mudam de lugar junto com as palavras. Nos outros, cada pedaço recebe o seu texto sem mudar a ordem.
 
 ## Ajustes e Google
 

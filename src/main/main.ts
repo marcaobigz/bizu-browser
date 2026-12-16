@@ -235,6 +235,11 @@ function registerIpc(): void {
     if (range === 'hour' || range === 'day' || range === 'week' || range === 'all') history?.clear(range as ClearRange);
   });
   on('home:query', () => sendHome());
+  on('suggest:query', (text) => {
+    if (typeof text !== 'string' || !history) return;
+    const query = text.slice(0, 200);
+    uiWindow?.webContents.send('suggest:results', { query, items: history.suggest(query, bookmarks?.all ?? []) });
+  });
   on('download:open', (id) => isId(id) && downloads?.open(id));
   on('download:show', (id) => isId(id) && downloads?.showInFolder(id));
   on('download:pause', (id) => isId(id) && downloads?.pause(id));

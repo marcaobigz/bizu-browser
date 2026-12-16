@@ -101,6 +101,12 @@ interface SettingsInfo {
   lowEndSuggested: boolean;
 }
 
+interface Suggestion {
+  url: string;
+  title: string;
+  kind: 'bookmark' | 'history';
+}
+
 interface HistoryItem {
   id: number;
   url: string;
@@ -163,6 +169,7 @@ interface BizuApi {
   removeHistory(id: number): void;
   clearHistory(range: 'hour' | 'day' | 'week' | 'all'): void;
   queryHome(): void;
+  querySuggestions(text: string): void;
   openDownload(id: number): void;
   showDownload(id: number): void;
   pauseDownload(id: number): void;
@@ -192,6 +199,7 @@ interface BizuApi {
   onHistory: Listener<{ query: string; items: HistoryItem[] }>;
   onHistoryChanged: Listener<void>;
   onHome: Listener<{ topSites: Array<{ url: string; title: string; visits: number }> }>;
+  onSuggestions: Listener<{ query: string; items: Suggestion[] }>;
   onBookmarks: Listener<Bookmark[]>;
   onBookmarksImported: Listener<number | null>;
   onDownloads: Listener<{ items: DownloadItemInfo[]; progress: number | null }>;

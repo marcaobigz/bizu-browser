@@ -539,6 +539,17 @@ async function tabTools(app, ui) {
   const bookmarkText = await ui.evaluate(() => document.querySelector('#panel section[data-panel="bookmarks"]').innerText);
   await screenshot(app, 'painel-favoritos');
   record('Histórico', historyItems >= 3 ? 'ok' : 'falha', { itens: historyItems });
+
+  // Sugestões da barra de endereço (vêm do histórico e dos favoritos).
+  await ui.click('#panel-close').catch(() => {});
+  await ui.click('#address');
+  await ui.keyboard.type('exam');
+  await sleep(1000);
+  const suggestions = await ui.evaluate(() => [...document.querySelectorAll('#suggestions li')].map((li) => li.textContent));
+  await screenshot(app, 'sugestoes');
+  await ui.keyboard.press('Escape');
+  await ui.keyboard.press('Escape');
+  record('Sugestões da barra de endereço', suggestions.some((t) => /example\.com/.test(t)) ? 'ok' : 'falha', { suggestions });
   record('Favoritos', /example/i.test(bookmarkText) ? 'ok' : 'falha', { texto: bookmarkText.slice(0, 200) });
 
   // Download de um arquivo pequeno (a licença do projeto, ~16 KB).

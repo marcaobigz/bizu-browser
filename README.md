@@ -46,6 +46,7 @@
 | Restaurar abas ao abrir e reabrir aba fechada | ✅ Funciona |
 | Tradução de páginas offline (inglês, espanhol, francês, alemão, italiano → português) | ✅ Funciona |
 | Escolher o buscador (DuckDuckGo, Google, Bing, Brave) | ✅ Funciona |
+| Sugestões do histórico e dos favoritos na barra de endereço | ✅ Funciona |
 | Login nos sites do Google | 🧪 Em teste |
 
 ## Como rodar

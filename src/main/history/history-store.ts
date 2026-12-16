@@ -1,3 +1,4 @@
+import { suggest, type Suggestion, type SuggestionSource } from './suggestions';
 import { DelayedWriter, readJson } from '../storage/json-file';
 import { addVisit, clearRange, normalizeHistory, searchHistory, setTitle, topSites, type ClearRange, type HistoryEntry } from './history';
 
@@ -35,6 +36,11 @@ export class HistoryStore {
 
   search(query: string, limit?: number): HistoryEntry[] {
     return searchHistory(this.entries, query, limit);
+  }
+
+  /** Sugestões para a barra de endereço (histórico + favoritos). */
+  suggest(query: string, bookmarks: readonly SuggestionSource[]): Suggestion[] {
+    return suggest(query, this.entries, bookmarks);
   }
 
   top(limit?: number): ReturnType<typeof topSites> {
