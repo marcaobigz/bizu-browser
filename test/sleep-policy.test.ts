@@ -50,3 +50,16 @@ test('pelo limite, abas usadas há pouco (menos de 2 minutos) continuam acordada
   // Mesmo bem acima do limite, só a aba 3 (parada há 10 minutos) pode dormir.
   assert.deepEqual(pickTabsToSleep(tabs, { sleepAfterMinutes: null, ramLimitMb: 1024, totalMb: 2500 }, NOW), [3]);
 });
+
+test('aba fixada nunca dorme', () => {
+  const now = 10 * 60 * 60_000;
+  const ids = pickTabsToSleep(
+    [
+      { id: 1, active: false, sleeping: false, audible: false, pinned: true, lastActiveAt: 0, memoryMb: 900 },
+      { id: 2, active: false, sleeping: false, audible: false, lastActiveAt: 0, memoryMb: 100 },
+    ],
+    { sleepAfterMinutes: 5, ramLimitMb: 100, totalMb: 2000 },
+    now,
+  );
+  assert.deepEqual(ids, [2]);
+});

@@ -24,6 +24,7 @@
   "author": "BigZ Studio (https://github.com/marcaobigz)",
   "license": "MPL-2.0",
   "dependencies": {
+    "@browsermt/bergamot-translator": "0.4.9",
     "@ghostery/adblocker-electron": "^2.20.3"
   },
   "devDependencies": {
@@ -50,6 +51,7 @@
     },
     "files": [
       "dist/src/**/*",
+      "dist/vendor/**/*",
       "package.json"
     ],
     "win": {
@@ -62,6 +64,19 @@
         "AppImage"
       ],
       "category": "Network"
-    }
+    },
+    "asarUnpack": [
+      "dist/vendor/**/*",
+      "dist/src/main/translate/translator-process.mjs"
+    ],
+    "protocols": [
+      {
+        "name": "Endereços da web",
+        "schemes": [
+          "http",
+          "https"
+        ]
+      }
+    ]
   }
 }
