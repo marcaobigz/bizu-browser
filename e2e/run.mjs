@@ -438,9 +438,30 @@ async function googleLogin(app, ui) {
     };
   })()`).catch((e) => ({ erro: String(e) }));
   await screenshot(app, 'google-login');
+  // Passo do e-mail: é aqui que o Google recusa navegadores "suspeitos"
+  // (vai para /signin/rejected). Usamos um endereço que não existe: o certo
+  // é o Google responder "não foi possível encontrar sua Conta".
+  await inTabWith(app, 'accounts.google.com', `(() => {
+    const input = document.querySelector('input[type=email], input#identifierId');
+    if (!input) return false;
+    input.focus();
+    document.execCommand('insertText', false, 'bizu.teste.automatico.inexistente.4821@gmail.com');
+    const next = document.querySelector('#identifierNext button, #identifierNext');
+    if (next) next.click(); else input.form?.requestSubmit();
+    return true;
+  })()`).catch(() => false);
+  await sleep(7000);
+  const after = await inTabWith(app, 'accounts.google.com', `({
+    url: location.href.slice(0, 80),
+    texto: (document.body ? document.body.innerText : '').replace(/\\s+/g, ' ').slice(0, 200),
+    userAgent: navigator.userAgent,
+  })`).catch((e) => ({ erro: String(e) }));
+  await screenshot(app, 'google-login-email');
+  info.depoisDoEmail = after;
+  if (/rejected/.test(after?.url ?? '') || /não ser seguro|may not be secure/i.test(after?.texto ?? '')) info.bloqueio = true;
   const details = { ...load, ...info };
-  const electronVisible = /Electron|Bizu/.test(info?.userAgent ?? '') || (info?.marcas ?? []).some((b) => /Electron/.test(b));
-  if (info?.bloqueio || electronVisible) record(name, 'falha', details);
+  // Na página de login do Google o crachá original (com "Electron") é o certo.
+  if (info?.bloqueio) record(name, 'falha', details);
   else if (!info?.campoEmail) record(name, 'aviso', { ...details, motivo: 'o campo de e-mail não apareceu' });
   else record(name, 'ok', details);
 }

@@ -95,6 +95,8 @@ export interface TabActivity {
 
 /** Avisos que o TabManager dá ao main.ts. */
 export interface TabEvents {
+  /** Crachá (user agent) para abrir este endereço. */
+  userAgentFor?: (url: string) => string;
   /** Algo mudou nas abas (a interface redesenha). */
   onChange: (tabs: TabState[], groups: TabGroup[]) => void;
   /** Uma aba abriu uma página nova (para o histórico). */
@@ -285,8 +287,19 @@ export class TabManager {
     wc.on('audio-state-changed', emit);
 
     // A aba foi para outro endereço: o aviso de golpe some.
+    // Crachá (user agent) certo para o endereço novo: o login do Google
+    // precisa do original (veja user-agent.ts). O cabeçalho da requisição é
+    // trocado em main.ts; aqui acertamos o navigator.userAgent da página.
+    const fixUserAgent = (url: string) => {
+      const ua = this.events.userAgentFor?.(url);
+      if (ua && wc.getUserAgent() !== ua) wc.setUserAgent(ua);
+    };
+    wc.on('did-redirect-navigation', (details) => {
+      if (details.isMainFrame) fixUserAgent(details.url);
+    });
     wc.on('did-start-navigation', (details) => {
       if (!details.isMainFrame || details.isSameDocument) return;
+      fixUserAgent(details.url);
       if (tab.scam && details.url !== tab.scam.url) this.hideScam(tab);
       if (tab.error && details.url !== tab.error.url) tab.error = null;
     });

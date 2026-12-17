@@ -3,7 +3,7 @@ import { writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { TabManager, type TabGroup, type TabState } from './tabs/tab-manager';
-import { cleanUserAgent } from './tabs/user-agent';
+import { cleanUserAgent, GOOGLE_SIGN_IN_HOSTS, userAgentFor } from './tabs/user-agent';
 import { normalizeInsets } from './tabs/layout';
 import { GROUP_COLORS, normalizeGroupChange } from './tabs/tab-order';
 import { normalizeSession } from './tabs/session';
@@ -36,9 +36,11 @@ import { showGroupMenu, showPageMenu, showTabMenu } from './menus/context-menu';
 // Liga a sandbox do Chromium para TODOS os processos de página.
 app.enableSandbox();
 
-// O Google bloqueia login em "navegadores embutidos" olhando o crachá
-// (user agent). Tiramos dele as palavras "Electron" e "bizu-browser".
-app.userAgentFallback = cleanUserAgent(app.userAgentFallback, app.getName());
+// Crachá (user agent): sem "Electron" e "bizu-browser" no geral, mas o
+// original na página de login do Google (veja tabs/user-agent.ts).
+const ORIGINAL_USER_AGENT = app.userAgentFallback;
+const CLEAN_USER_AGENT = cleanUserAgent(ORIGINAL_USER_AGENT, app.getName());
+app.userAgentFallback = CLEAN_USER_AGENT;
 
 // Um Bizu só: abrir de novo (ou clicar num link de outro programa com o
 // Bizu como navegador padrão) manda o endereço para a janela que já existe.
@@ -127,6 +129,7 @@ function createWindow(): void {
     onLoaded: (tabId, contents) => void detectLanguage(tabId, contents),
     onFound: (result) => uiWindow?.webContents.send('find:result', result),
     resolveFavicon: (url) => faviconAsDataUrl(url),
+    userAgentFor: (url) => userAgentFor(url, CLEAN_USER_AGENT, ORIGINAL_USER_AGENT),
   });
   tabs.searchUrl = searchUrlFor(browserSettings);
 
@@ -770,7 +773,14 @@ app.whenReady().then(async () => {
     () => browserSettings.askWhereToSave,
     () => uiWindow,
   );
-  session.defaultSession.setUserAgent(cleanUserAgent(session.defaultSession.getUserAgent(), app.getName()));
+  session.defaultSession.setUserAgent(CLEAN_USER_AGENT);
+  // O cabeçalho das requisições para o login do Google leva o crachá original.
+  session.defaultSession.webRequest.onBeforeSendHeaders(
+    { urls: GOOGLE_SIGN_IN_HOSTS.map((host) => `https://${host}/*`) },
+    (details, callback) => {
+      callback({ requestHeaders: { ...details.requestHeaders, 'User-Agent': ORIGINAL_USER_AGENT } });
+    },
+  );
   downloads.attach(session.defaultSession);
   try {
     // Corretor ortográfico em português (o Windows usa o do próprio sistema).

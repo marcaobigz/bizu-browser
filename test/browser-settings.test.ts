@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_BROWSER_SETTINGS, normalizeBrowserSettings, searchUrlFor } from '../src/main/prefs/browser-settings';
-import { cleanUserAgent } from '../src/main/tabs/user-agent';
+import { cleanUserAgent, isGoogleSignIn, userAgentFor } from '../src/main/tabs/user-agent';
 import { normalizeInsets, pageBounds } from '../src/main/tabs/layout';
 
 test('preferências: aceita buscador conhecido e ignora o resto', () => {
@@ -30,4 +30,15 @@ test('layout: só aceita números razoáveis e calcula a área da página', () =
   assert.deepEqual(normalizeInsets({ top: 99999 }, { top: 84, left: 44 }).top, 84);
   assert.deepEqual(pageBounds({ width: 1000, height: 700 }, { top: 84, left: 44 }), { x: 44, y: 84, width: 956, height: 616 });
   assert.deepEqual(pageBounds({ width: 30, height: 50 }, { top: 84, left: 44 }), { x: 44, y: 84, width: 0, height: 0 });
+});
+
+test('login do Google recebe o crachá original; o resto, o limpo', () => {
+  assert.equal(isGoogleSignIn('https://accounts.google.com/v3/signin/identifier?x=1'), true);
+  assert.equal(isGoogleSignIn('https://accounts.youtube.com/accounts/SetSID'), true);
+  assert.equal(isGoogleSignIn('http://accounts.google.com/'), false);
+  assert.equal(isGoogleSignIn('https://accounts.google.com.golpe.com/'), false);
+  assert.equal(isGoogleSignIn('https://mail.google.com/'), false);
+  assert.equal(isGoogleSignIn('não é endereço'), false);
+  assert.equal(userAgentFor('https://accounts.google.com/', 'limpo', 'original'), 'original');
+  assert.equal(userAgentFor('https://www.youtube.com/', 'limpo', 'original'), 'limpo');
 });
