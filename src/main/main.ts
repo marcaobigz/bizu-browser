@@ -50,7 +50,11 @@ const signInUserAgent = (url: string) => userAgentFor(url, USER_AGENTS, browserS
 
 // Um Bizu só: abrir de novo (ou clicar num link de outro programa com o
 // Bizu como navegador padrão) manda o endereço para a janela que já existe.
-if (!app.requestSingleInstanceLock()) app.quit();
+if (!app.requestSingleInstanceLock()) {
+  // Já tem um Bizu aberto: ele recebe o pedido e este fecha na hora.
+  console.log('O Bizu já está aberto: mandei o pedido para a janela que já existe.');
+  app.quit();
+}
 
 let uiWindow: BrowserWindow | null = null;
 let tabs: TabManager | null = null;
