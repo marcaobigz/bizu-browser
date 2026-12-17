@@ -441,15 +441,18 @@ async function googleLogin(app, ui) {
   // Passo do e-mail: é aqui que o Google recusa navegadores "suspeitos"
   // (vai para /signin/rejected). Usamos um endereço que não existe: o certo
   // é o Google responder "não foi possível encontrar sua Conta".
-  await inTabWith(app, 'accounts.google.com', `(() => {
-    const input = document.querySelector('input[type=email], input#identifierId');
-    if (!input) return false;
-    input.focus();
-    document.execCommand('insertText', false, 'bizu.teste.automatico.inexistente.4821@gmail.com');
-    const next = document.querySelector('#identifierNext button, #identifierNext');
-    if (next) next.click(); else input.form?.requestSubmit();
-    return true;
-  })()`).catch(() => false);
+  await app.evaluate(async ({ BrowserWindow, webContents }) => {
+    const uiWc = BrowserWindow.getAllWindows()[0].webContents;
+    const wc = webContents.getAllWebContents().find((w) => w !== uiWc && w.getURL().includes('accounts.google.com'));
+    if (!wc) return;
+    await wc.executeJavaScript(`document.querySelector('input[type=email], input#identifierId')?.focus()`);
+    wc.focus();
+    await wc.insertText('bizu.teste.automatico.inexistente.4821@gmail.com'); // digitação "de verdade", não por script
+    await new Promise((r) => setTimeout(r, 500));
+    wc.sendInputEvent({ type: 'keyDown', keyCode: 'Enter' });
+    wc.sendInputEvent({ type: 'char', keyCode: '\r' });
+    wc.sendInputEvent({ type: 'keyUp', keyCode: 'Enter' });
+  }).catch(() => {});
   await sleep(7000);
   const after = await inTabWith(app, 'accounts.google.com', `({
     url: location.href.slice(0, 80),
@@ -604,6 +607,49 @@ async function restoreSession(appUi) {
   return again;
 }
 
+/**
+ * EXPERIMENTO (só informação, não reprova): qual crachá o Google aceita no
+ * login? Abre uma janela separada, sem o TabManager, uma vez para cada crachá.
+ */
+async function googleProbe(app) {
+  const result = await app.evaluate(async ({ BrowserWindow, session }) => {
+    const base = session.defaultSession.getUserAgent();
+    const electron = base.replace(' Safari/', ' Electron/45.7.0 Safari/');
+    const variants = {
+      chromeLimpo: base,
+      electronOriginal: electron.replace('Chrome/', 'bizu-browser/0.0.1 Chrome/'),
+      electronSemNome: electron,
+      firefox: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:146.0) Gecko/20100101 Firefox/146.0',
+    };
+    const out = {};
+    for (const [name, ua] of Object.entries(variants)) {
+      const ses = session.fromPartition(`probe-${name}-${Date.now()}`);
+      ses.setUserAgent(ua);
+      const win = new BrowserWindow({ show: false, width: 1000, height: 800, webPreferences: { session: ses, sandbox: true, contextIsolation: true } });
+      const wc = win.webContents;
+      try {
+        await wc.loadURL('https://accounts.google.com/signin', { userAgent: ua });
+        await new Promise((r) => setTimeout(r, 4000));
+        await wc.executeJavaScript(`document.querySelector('input[type=email], input#identifierId')?.focus()`);
+        await wc.insertText('bizu.teste.automatico.inexistente.4821@gmail.com');
+        await new Promise((r) => setTimeout(r, 500));
+        wc.sendInputEvent({ type: 'keyDown', keyCode: 'Enter' });
+        wc.sendInputEvent({ type: 'char', keyCode: '\r' });
+        wc.sendInputEvent({ type: 'keyUp', keyCode: 'Enter' });
+        await new Promise((r) => setTimeout(r, 7000));
+        const text = await wc.executeJavaScript(`(document.body ? document.body.innerText : '').replace(/\\s+/g, ' ').slice(0, 120)`);
+        out[name] = { url: wc.getURL().slice(0, 70), text, navigatorUA: await wc.executeJavaScript('navigator.userAgent') };
+      } catch (e) {
+        out[name] = { erro: String(e).slice(0, 200) };
+      }
+      win.destroy();
+    }
+    return out;
+  });
+  const verdict = Object.fromEntries(Object.entries(result).map(([k, v]) => [k, /rejected/.test(v.url ?? '') ? 'BLOQUEADO' : v.url ? 'passou' : 'erro']));
+  record('Experimento: crachá no login do Google', 'aviso', { veredito: verdict, detalhes: result });
+}
+
 // --- Execução ----------------------------------------------------------------
 
 let { app, ui, userData } = await launch();
@@ -611,7 +657,7 @@ let crashed = null;
 try {
   const ready = await waitShield(ui);
   record('Escudo carregou as listas', ready ? 'ok' : 'falha', {});
-  for (const scenario of [scamWarning, sidebar, translation, googleLogin, tabTools, youtube, newsSites, manyTabs, sleepingTabs]) {
+  for (const scenario of [scamWarning, sidebar, translation, googleLogin, googleProbe, tabTools, youtube, newsSites, manyTabs, sleepingTabs]) {
     try {
       // A tradução baixa o modelo (~22 MB) na primeira vez: ganha mais tempo.
       await withTimeout(scenario(app, ui), scenario === translation ? 300_000 : 180_000, scenario.name);
