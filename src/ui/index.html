@@ -225,6 +225,17 @@
         <label class="check"><input id="set-translate" type="checkbox" /> Oferecer tradução de páginas em outro idioma</label>
         <p class="hint">A tradução roda no seu computador (tradutor do projeto Bergamot, o mesmo do Firefox). Cada idioma baixa uns 20 MB na primeira vez.</p>
       </div>
+      <h3>Login do Google</h3>
+      <div class="form">
+        <label>Como o Bizu se apresenta na página de login
+          <select id="set-google-signin">
+            <option value="electron">Padrão (recomendado)</option>
+            <option value="firefox">Como Firefox</option>
+            <option value="chrome">Como Chrome</option>
+          </select>
+        </label>
+        <p class="hint">Se o Google disser "Esse navegador ou app pode não ser seguro", troque esta opção e tente entrar de novo.</p>
+      </div>
       <h3>Limpar dados de navegação</h3>
       <div class="form">
         <label class="check"><input id="clear-history" type="checkbox" checked /> Histórico</label>

@@ -31,7 +31,13 @@ export interface BrowserSettings {
   askWhereToSave: boolean;
   /** Oferecer tradução quando a página está em outro idioma. */
   offerTranslation: boolean;
+  /** Como o Bizu se apresenta na página de login do Google (veja tabs/user-agent.ts). */
+  googleSignIn: GoogleSignInMode;
 }
+
+/** Crachá na página de login do Google. "electron" é o honesto e o padrão. */
+export const GOOGLE_SIGN_IN_MODES = ['electron', 'firefox', 'chrome'] as const;
+export type GoogleSignInMode = (typeof GOOGLE_SIGN_IN_MODES)[number];
 
 export const DEFAULT_BROWSER_SETTINGS: BrowserSettings = {
   searchEngine: 'duckduckgo',
@@ -39,6 +45,7 @@ export const DEFAULT_BROWSER_SETTINGS: BrowserSettings = {
   verticalTabs: false,
   askWhereToSave: false,
   offerTranslation: true,
+  googleSignIn: 'electron',
 };
 
 export function isSearchEngineId(value: unknown): value is SearchEngineId {
@@ -54,6 +61,9 @@ export function normalizeBrowserSettings(raw: unknown, base: BrowserSettings = D
     verticalTabs: bool('verticalTabs'),
     askWhereToSave: bool('askWhereToSave'),
     offerTranslation: bool('offerTranslation'),
+    googleSignIn: GOOGLE_SIGN_IN_MODES.includes(input.googleSignIn as GoogleSignInMode)
+      ? (input.googleSignIn as GoogleSignInMode)
+      : base.googleSignIn,
   };
 }
 

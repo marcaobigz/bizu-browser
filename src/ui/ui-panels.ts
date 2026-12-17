@@ -476,6 +476,7 @@ function renderSettings(): void {
   $<HTMLInputElement>('set-vertical').checked = browser.verticalTabs;
   $<HTMLInputElement>('set-ask-save').checked = browser.askWhereToSave;
   $<HTMLInputElement>('set-translate').checked = browser.offerTranslation;
+  $<HTMLSelectElement>('set-google-signin').value = browser.googleSignIn;
 
   const gb = machineMemoryGb.toLocaleString('pt-BR');
   const hint = $('lowend-hint');
@@ -497,6 +498,9 @@ checkbox('set-restore', 'restoreTabs');
 checkbox('set-vertical', 'verticalTabs');
 checkbox('set-ask-save', 'askWhereToSave');
 checkbox('set-translate', 'offerTranslation');
+$<HTMLSelectElement>('set-google-signin').addEventListener('change', (event) =>
+  api.setBrowserSettings({ googleSignIn: (event.target as HTMLSelectElement).value as BrowserSettings['googleSignIn'] }),
+);
 
 $('clear-data').addEventListener('click', () => {
   const what = {

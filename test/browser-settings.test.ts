@@ -1,12 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_BROWSER_SETTINGS, normalizeBrowserSettings, searchUrlFor } from '../src/main/prefs/browser-settings';
-import { cleanUserAgent, isGoogleSignIn, userAgentFor } from '../src/main/tabs/user-agent';
+import { cleanUserAgent, firefoxUserAgent, firefoxVersion, isGoogleSignIn, userAgentFor } from '../src/main/tabs/user-agent';
 import { normalizeInsets, pageBounds } from '../src/main/tabs/layout';
 
 test('preferências: aceita buscador conhecido e ignora o resto', () => {
   const s = normalizeBrowserSettings({ searchEngine: 'google', verticalTabs: true, restoreTabs: 'sim' });
   assert.equal(s.searchEngine, 'google');
+  assert.equal(s.googleSignIn, 'electron');
+  assert.equal(normalizeBrowserSettings({ googleSignIn: 'firefox' }).googleSignIn, 'firefox');
+  assert.equal(normalizeBrowserSettings({ googleSignIn: 'opera' }).googleSignIn, 'electron');
   assert.equal(s.verticalTabs, true);
   assert.equal(s.restoreTabs, DEFAULT_BROWSER_SETTINGS.restoreTabs);
   assert.equal(normalizeBrowserSettings({ searchEngine: 'toString' }).searchEngine, 'duckduckgo');
@@ -39,6 +42,19 @@ test('login do Google recebe o crachá original; o resto, o limpo', () => {
   assert.equal(isGoogleSignIn('https://accounts.google.com.golpe.com/'), false);
   assert.equal(isGoogleSignIn('https://mail.google.com/'), false);
   assert.equal(isGoogleSignIn('não é endereço'), false);
-  assert.equal(userAgentFor('https://accounts.google.com/', 'limpo', 'original'), 'original');
-  assert.equal(userAgentFor('https://www.youtube.com/', 'limpo', 'original'), 'limpo');
+  const agents = { clean: 'limpo', original: 'original', firefox: 'firefox' };
+  assert.equal(userAgentFor('https://accounts.google.com/', agents), 'original');
+  assert.equal(userAgentFor('https://accounts.google.com/', agents, 'firefox'), 'firefox');
+  assert.equal(userAgentFor('https://accounts.google.com/', agents, 'chrome'), 'limpo');
+  assert.equal(userAgentFor('https://www.youtube.com/', agents, 'firefox'), 'limpo');
+});
+
+test('crachá de Firefox acompanha a data e o sistema', () => {
+  assert.equal(firefoxVersion(Date.UTC(2025, 5, 24)), 140);
+  assert.equal(firefoxVersion(Date.UTC(2026, 11, 17)), 159);
+  assert.equal(
+    firefoxUserAgent('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36', Date.UTC(2026, 11, 17)),
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:159.0) Gecko/20100101 Firefox/159.0',
+  );
+  assert.match(firefoxUserAgent('Mozilla/5.0 (X11; Linux x86_64)', 0), /X11; Linux x86_64; rv:140\.0/);
 });

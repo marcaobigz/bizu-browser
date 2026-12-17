@@ -89,6 +89,7 @@ interface BrowserSettings {
   verticalTabs: boolean;
   askWhereToSave: boolean;
   offerTranslation: boolean;
+  googleSignIn: 'electron' | 'firefox' | 'chrome';
 }
 
 interface SettingsInfo {

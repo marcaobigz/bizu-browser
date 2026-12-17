@@ -78,7 +78,7 @@ Cada aba roda no seu próprio processo do Chromium. Isso deixa medir a memória 
 
 - `prefs/browser-settings.ts`: buscador (DuckDuckGo, Google, Bing, Brave), restaurar abas, abas verticais, perguntar onde salvar, oferecer tradução. Grava em `browser-settings.json`.
 - No geral, `tabs/user-agent.ts` tira "Electron" e "Bizu" do user agent, e o Bizu se apresenta como um Chromium comum.
-- Na página de login do Google (`accounts.google.com`) é o contrário: lá o crachá "de Chrome" dá o bloqueio "Esse navegador ou app pode não ser seguro", porque os outros sinais do navegador não batem com um Chrome de verdade. Por isso essas páginas recebem o user agent original do Electron (no cabeçalho, em `main.ts`, e no `navigator.userAgent`, no `TabManager`).
+- Na página de login do Google (`accounts.google.com`) é o contrário: lá o crachá "de Chrome" dá o bloqueio "Esse navegador ou app pode não ser seguro", porque os outros sinais do navegador não batem com um Chrome de verdade. Por isso essas páginas recebem o user agent original do Electron (no cabeçalho, em `main.ts`, e no `navigator.userAgent`, no `TabManager`). Se mesmo assim o Google recusar, os Ajustes têm um plano B: apresentar-se como Firefox ou como Chrome só nessa página.
 
 ## Relatório de economia
 

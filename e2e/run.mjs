@@ -464,7 +464,10 @@ async function googleLogin(app, ui) {
   if (/rejected/.test(after?.url ?? '') || /não ser seguro|may not be secure/i.test(after?.texto ?? '')) info.bloqueio = true;
   const details = { ...load, ...info };
   // Na página de login do Google o crachá original (com "Electron") é o certo.
-  if (info?.bloqueio) record(name, 'falha', details);
+  // Nos servidores do GitHub o Google recusa qualquer navegador no passo do
+  // e-mail (testamos crachá de Chrome, do Electron e de Firefox em 17/12/2026:
+  // todos recusados). Então aqui é só aviso; o teste que vale é no PC de verdade.
+  if (info?.bloqueio) record(name, 'aviso', { ...details, motivo: 'o Google recusou o login vindo do servidor do teste' });
   else if (!info?.campoEmail) record(name, 'aviso', { ...details, motivo: 'o campo de e-mail não apareceu' });
   else record(name, 'ok', details);
 }
@@ -607,49 +610,6 @@ async function restoreSession(appUi) {
   return again;
 }
 
-/**
- * EXPERIMENTO (só informação, não reprova): qual crachá o Google aceita no
- * login? Abre uma janela separada, sem o TabManager, uma vez para cada crachá.
- */
-async function googleProbe(app) {
-  const result = await app.evaluate(async ({ BrowserWindow, session }) => {
-    const base = session.defaultSession.getUserAgent();
-    const electron = base.replace(' Safari/', ' Electron/45.7.0 Safari/');
-    const variants = {
-      chromeLimpo: base,
-      electronOriginal: electron.replace('Chrome/', 'bizu-browser/0.0.1 Chrome/'),
-      electronSemNome: electron,
-      firefox: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:146.0) Gecko/20100101 Firefox/146.0',
-    };
-    const out = {};
-    for (const [name, ua] of Object.entries(variants)) {
-      const ses = session.fromPartition(`probe-${name}-${Date.now()}`);
-      ses.setUserAgent(ua);
-      const win = new BrowserWindow({ show: false, width: 1000, height: 800, webPreferences: { session: ses, sandbox: true, contextIsolation: true } });
-      const wc = win.webContents;
-      try {
-        await wc.loadURL('https://accounts.google.com/signin', { userAgent: ua });
-        await new Promise((r) => setTimeout(r, 4000));
-        await wc.executeJavaScript(`document.querySelector('input[type=email], input#identifierId')?.focus()`);
-        await wc.insertText('bizu.teste.automatico.inexistente.4821@gmail.com');
-        await new Promise((r) => setTimeout(r, 500));
-        wc.sendInputEvent({ type: 'keyDown', keyCode: 'Enter' });
-        wc.sendInputEvent({ type: 'char', keyCode: '\r' });
-        wc.sendInputEvent({ type: 'keyUp', keyCode: 'Enter' });
-        await new Promise((r) => setTimeout(r, 7000));
-        const text = await wc.executeJavaScript(`(document.body ? document.body.innerText : '').replace(/\\s+/g, ' ').slice(0, 120)`);
-        out[name] = { url: wc.getURL().slice(0, 70), text, navigatorUA: await wc.executeJavaScript('navigator.userAgent') };
-      } catch (e) {
-        out[name] = { erro: String(e).slice(0, 200) };
-      }
-      win.destroy();
-    }
-    return out;
-  });
-  const verdict = Object.fromEntries(Object.entries(result).map(([k, v]) => [k, /rejected/.test(v.url ?? '') ? 'BLOQUEADO' : v.url ? 'passou' : 'erro']));
-  record('Experimento: crachá no login do Google', 'aviso', { veredito: verdict, detalhes: result });
-}
-
 // --- Execução ----------------------------------------------------------------
 
 let { app, ui, userData } = await launch();
@@ -657,7 +617,7 @@ let crashed = null;
 try {
   const ready = await waitShield(ui);
   record('Escudo carregou as listas', ready ? 'ok' : 'falha', {});
-  for (const scenario of [scamWarning, sidebar, translation, googleLogin, googleProbe, tabTools, youtube, newsSites, manyTabs, sleepingTabs]) {
+  for (const scenario of [scamWarning, sidebar, translation, googleLogin, tabTools, youtube, newsSites, manyTabs, sleepingTabs]) {
     try {
       // A tradução baixa o modelo (~22 MB) na primeira vez: ganha mais tempo.
       await withTimeout(scenario(app, ui), scenario === translation ? 300_000 : 180_000, scenario.name);

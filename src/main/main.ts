@@ -3,7 +3,7 @@ import { writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { TabManager, type TabGroup, type TabState } from './tabs/tab-manager';
-import { cleanUserAgent, GOOGLE_SIGN_IN_HOSTS, userAgentFor } from './tabs/user-agent';
+import { cleanUserAgent, firefoxUserAgent, GOOGLE_SIGN_IN_HOSTS, userAgentFor, type UserAgents } from './tabs/user-agent';
 import { normalizeInsets } from './tabs/layout';
 import { GROUP_COLORS, normalizeGroupChange } from './tabs/tab-order';
 import { normalizeSession } from './tabs/session';
@@ -41,6 +41,12 @@ app.enableSandbox();
 const ORIGINAL_USER_AGENT = app.userAgentFallback;
 const CLEAN_USER_AGENT = cleanUserAgent(ORIGINAL_USER_AGENT, app.getName());
 app.userAgentFallback = CLEAN_USER_AGENT;
+const USER_AGENTS: UserAgents = {
+  clean: CLEAN_USER_AGENT,
+  original: ORIGINAL_USER_AGENT,
+  firefox: firefoxUserAgent(ORIGINAL_USER_AGENT, Date.now()),
+};
+const signInUserAgent = (url: string) => userAgentFor(url, USER_AGENTS, browserSettings.googleSignIn);
 
 // Um Bizu só: abrir de novo (ou clicar num link de outro programa com o
 // Bizu como navegador padrão) manda o endereço para a janela que já existe.
@@ -129,7 +135,7 @@ function createWindow(): void {
     onLoaded: (tabId, contents) => void detectLanguage(tabId, contents),
     onFound: (result) => uiWindow?.webContents.send('find:result', result),
     resolveFavicon: (url) => faviconAsDataUrl(url),
-    userAgentFor: (url) => userAgentFor(url, CLEAN_USER_AGENT, ORIGINAL_USER_AGENT),
+    userAgentFor: (url) => signInUserAgent(url),
   });
   tabs.searchUrl = searchUrlFor(browserSettings);
 
@@ -778,7 +784,12 @@ app.whenReady().then(async () => {
   session.defaultSession.webRequest.onBeforeSendHeaders(
     { urls: GOOGLE_SIGN_IN_HOSTS.map((host) => `https://${host}/*`) },
     (details, callback) => {
-      callback({ requestHeaders: { ...details.requestHeaders, 'User-Agent': ORIGINAL_USER_AGENT } });
+      const headers: Record<string, string> = { ...details.requestHeaders, 'User-Agent': signInUserAgent(details.url) };
+      // O Firefox de verdade não manda as "dicas" do Chromium (Sec-CH-UA...).
+      if (browserSettings.googleSignIn === 'firefox') {
+        for (const name of Object.keys(headers)) if (/^sec-ch-ua/i.test(name)) delete headers[name];
+      }
+      callback({ requestHeaders: headers });
     },
   );
   downloads.attach(session.defaultSession);
