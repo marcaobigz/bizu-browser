@@ -40,6 +40,21 @@ Cada fase só começa quando a anterior cumpre o seu "portão". Os prazos são e
 - [ ] IA opcional, desligada por padrão, com provedor à escolha do usuário
 - [ ] Assinatura de código no Windows
 
+## Bizu próprio: fork do Chromium (em paralelo)
+
+O Bizu vai ganhar uma versão própria sobre o [ungoogled-chromium](https://github.com/ungoogled-software/ungoogled-chromium). A versão Electron continua sendo a principal até o fork provar que é melhor e que conseguimos mantê-lo atualizado.
+
+- [x] Protótipo sem compilar: painel de RAM, abas adormecidas, aviso de golpe e escudo como extensões
+- [ ] Escudo sem perda de velocidade (no protótipo, as extensões custam 18% no Speedometer 3.1)
+- [ ] Primeira compilação no Windows, sem mudar nada
+- [ ] Nome, ícone, visual e recursos do Bizu
+- [ ] Escudo nativo em Rust, com o [adblock-rust](https://github.com/brave/adblock-rust) do Brave
+- [ ] Instalador, atualização automática e rotina para acompanhar as versões do Chromium
+
+**Portão:** com os mesmos 8 sites, até 1.050 MB de RAM e pelo menos 21,5 no Speedometer 3.1, no mesmo PC em que o protótipo foi medido. Antes de lançar, duas atualizações seguidas do Chromium feitas em dia.
+
+**Por que não reescrever tudo em Rust?** O peso está nas páginas e no motor do Chromium, que é C++. Rust entra onde ajuda, começando pelo escudo.
+
 ## Fora do escopo por enquanto
 
 macOS, Android, sincronização entre dispositivos, gerenciador de senhas próprio, Netflix e Spotify (exigem licença de DRM) e suporte completo a extensões da Chrome Web Store.

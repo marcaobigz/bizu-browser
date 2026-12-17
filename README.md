@@ -103,6 +103,10 @@ docs/              arquitetura e segurança
 
 Mais detalhes em [docs/ARQUITETURA.md](docs/ARQUITETURA.md) e [docs/SEGURANCA.md](docs/SEGURANCA.md).
 
+## Para onde o Bizu vai
+
+Estamos estudando uma versão própria do Bizu, feita sobre o ungoogled-chromium e com o escudo em Rust ([adblock-rust](https://github.com/brave/adblock-rust), do Brave). Por enquanto é um protótipo, e a versão Electron continua sendo a principal. Os passos estão no [roadmap](ROADMAP.md).
+
 ## Sobre o uso de IA
 
 Este projeto é desenvolvido com ajuda de IA (Claude Code). Todo código passa por revisão humana e por testes automáticos antes de entrar.
