@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, ipcMain, Menu, net, session, shell, type IpcMainEvent, type MenuItemConstructorOptions } from 'electron';
+import { app, BrowserWindow, clipboard, crashReporter, ipcMain, Menu, net, session, shell, type IpcMainEvent, type MenuItemConstructorOptions } from 'electron';
 import { writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -155,6 +155,7 @@ function createWindow(): void {
   // Antes de a janela sumir, guarda as abas abertas.
   window.on('close', () => sessionWriter.flush());
   window.on('closed', () => {
+    note('a janela foi fechada');
     uiWindow = null;
     tabs = null;
   });
@@ -833,6 +834,21 @@ app.on('will-quit', () => {
   downloads?.flush();
   translator.stop();
 });
+
+// --- Registro de fechamentos e quedas ----------------------------------------
+// Se o Bizu fechar sozinho, estas linhas no terminal (e o arquivo de
+// diagnóstico) dizem quem fechou: a janela, um processo que caiu ou um erro.
+crashReporter.start({ uploadToServer: false }); // guarda os relatórios só no PC
+const note = (what: string, detail = '') => {
+  console.log(`[bizu] ${what}${detail ? ': ' + detail : ''}`);
+  diagnostics.add(what, detail);
+};
+process.on('uncaughtException', (error) => {
+  note('erro não tratado', String(error?.stack ?? error));
+});
+app.on('render-process-gone', (_e, wc, d) => note('processo de página caiu', `${d.reason} (${d.exitCode}) ${wc.getURL().slice(0, 80)}`));
+app.on('child-process-gone', (_e, d) => note('processo caiu', `${d.type} ${d.reason} (${d.exitCode}) ${d.name ?? ''}`));
+app.on('before-quit', () => note('fechando o Bizu', `relatórios de queda em ${app.getPath('crashDumps')}`));
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
